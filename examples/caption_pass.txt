@@ -1,0 +1,3 @@
+We built an open source gate that checks captions before posting
+
+It checks length, tags and keywords. Built in public for local llm fans. #opensource #localllm
