@@ -46,3 +46,12 @@ Scheduling suites (Buffer, Hootsuite and similar) show character counters and pr
 ## License
 
 Apache-2.0. See `HOW-THIS-IS-MADE.md`.
+
+## More from the same author
+
+- [genesis-recipes](https://github.com/BeeatriceAI/genesis-recipes): local-LLM benchmark recipes
+- [benchgate](https://github.com/BeeatriceAI/benchgate): gated LLM benchmark for shared servers
+- [ledgerchain](https://github.com/BeeatriceAI/ledgerchain): tamper-evident JSONL ledger
+- [agentic-lab-playbook](https://github.com/danielargudin/agentic-lab-playbook): rules, skills and tested tools from an agent-run studio
+- [Qwen4-35B-A3B GGUF quantized models](https://huggingface.co/rafikiaos/Qwen4-35B-A3B-GGUF-noimatrix) on Hugging Face
+- Built by the rafikiAOS studio: shop, music, books, apps at [rafikiaos.com](https://rafikiaos.com)
