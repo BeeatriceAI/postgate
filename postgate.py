@@ -19,6 +19,7 @@ Every run can append a receipt row (id, platform, pass, problems) to a JSONL fil
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import pathlib
@@ -26,10 +27,13 @@ import re
 import sys
 import unicodedata
 
-__version__ = "0.2.0"
+__version__ = "0.3.0.dev0"
 TAG_RE = re.compile(r"(?<![\w&])[#\uff03](\w*[^\W\d]\w*)")   # any script; "#1" is not a tag
 WORD_RE = re.compile(r"\w+(?:\.\w+)*")
 URL_RE = re.compile(r"https?://\S+")
+# a link typed without http://, only for these endings; a platform may link others
+LINK_RE = re.compile(URL_RE.pattern + r"|(?<![\w@./#\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                     r"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\w-])(?:/\S*)?", re.I)
 _IRREGULAR = {"built": "build", "made": "make", "ran": "run", "wrote": "write", "written": "write",
               "grew": "grow", "grown": "grow"}
 
@@ -100,6 +104,14 @@ def plain(text: str, blank: str = " ") -> str:
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
 
 
+def plain_words(line: str) -> list[str]:
+    """The words of a line: no tags, and nothing that is only an emoji or a symbol. Keycaps and
+    symbols are dropped before NFKC, which would turn some of them into digits or letters."""
+    line = re.sub("[0-9#*]\u20e3", "", _INVISIBLE.sub("", line))
+    line = "".join(c for c in line if c != "\u2139" and unicodedata.category(c) != "So")
+    return [w for w in re.sub(r"#\w+", "", plain(line)).split() if any(c.isalnum() for c in w)]
+
+
 def _stem(w: str) -> str:
     w = _IRREGULAR.get(w, w)
     for suf in ("ing", "ed", "es", "s"):
@@ -121,7 +133,7 @@ def phrase_in(phrase: str, text: str) -> bool:
 def weighted_len(text: str, url_weight: int | None) -> int:
     if not url_weight:
         return len(text)
-    return len(URL_RE.sub("", text)) + url_weight * len(URL_RE.findall(text))
+    return len(LINK_RE.sub("", text)) + url_weight * len(LINK_RE.findall(text))
 
 
 def caption_sha(caption: str) -> str:
@@ -181,11 +193,13 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         problems.append("duplicate hashtags")
     first_line = caption.strip().splitlines()[0]
     need_words = rules.get("min_plain_words_line1", 0)
-    if len(re.sub(r"#\w+", "", first_line).split()) < need_words:
+    if len(plain_words(first_line)) < need_words:
         problems.append("line 1 must state the subject in %d+ plain words before tags" % need_words)
     body = caption + "\n" + first_comment
+    seen = [body, plain(body), plain(body, blank="")]
+    seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
     for pat in rules.get("banned_patterns", []):
-        if any(re.search(pat, t, re.I) for t in (body, plain(body), plain(body, blank=""))):
+        if any(re.search(pat, t, re.I) for t in seen):
             problems.append("banned wording: %s" % pat)
     kws = rules.get("keywords", {}).get(p, [])
     need_kw = r.get("min_keywords", 0)
@@ -220,7 +234,8 @@ def _run(argv) -> int:
     ap.add_argument("--version", action="version", version="postgate " + __version__)
     ap.add_argument("--receipts", help="append a receipt row to this JSONL file")
     ns = ap.parse_args(argv)
-    rules = json.loads(_text(ns.rules))
+    rules_bytes = pathlib.Path(ns.rules).read_bytes()     # read once: the hash is of what was applied
+    rules = json.loads(rules_bytes.decode("utf-8-sig"))
     cap = _text(ns.caption)
     fc = _text(ns.first_comment) if ns.first_comment else ""
     appr = None
@@ -230,7 +245,9 @@ def _run(argv) -> int:
     rid = hashlib.sha256((ns.platform + cap + fc).encode()).hexdigest()[:12]
     if ns.receipts:
         # a receipt that was asked for and cannot be written is an error (exit 2), not a pass
-        row = {"id": rid, "platform": ns.platform, "caption_sha": caption_sha(cap)}
+        row = {"id": rid, "platform": ns.platform, "caption_sha": caption_sha(cap),
+               "utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+               "rules_sha": hashlib.sha256(rules_bytes).hexdigest(), "version": __version__}
         if fc.strip():
             row["first_comment_sha"] = caption_sha(fc)
         with open(ns.receipts, "a", encoding="utf-8") as f:
