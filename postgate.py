@@ -27,12 +27,12 @@ import re
 import sys
 import unicodedata
 
-__version__ = "0.2.0"
+__version__ = "0.3.0.dev0"
 TAG_RE = re.compile(r"(?<![\w&])[#\uff03](\w*[^\W\d]\w*)")   # any script; "#1" is not a tag
 WORD_RE = re.compile(r"\w+(?:\.\w+)*")
 URL_RE = re.compile(r"https?://\S+")
 # a link typed without http://, only for these endings; a platform may link others
-LINK_RE = re.compile(URL_RE.pattern + r"|(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+LINK_RE = re.compile(URL_RE.pattern + r"|(?<![\w@./#\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                      r"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\w-])(?:/\S*)?", re.I)
 _IRREGULAR = {"built": "build", "made": "make", "ran": "run", "wrote": "write", "written": "write",
               "grew": "grow", "grown": "grow"}
@@ -89,7 +89,7 @@ def validate_rules(rules) -> None:
 
 
 def tags(text: str) -> list[str]:
-    return [t.lower() for t in TAG_RE.findall(LINK_RE.sub(" ", text))]
+    return [t.lower() for t in TAG_RE.findall(URL_RE.sub(" ", text))]
 
 
 # Unicode Default_Ignorable_Code_Point outside category Cf, after NFKC; and letters that look like a blank
@@ -102,6 +102,14 @@ def plain(text: str, blank: str = " ") -> str:
     blank replaces the letters that look like a space."""
     text = _BLANK.sub(blank, _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)))
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
+
+
+def plain_words(line: str) -> list[str]:
+    """The words of a line: no tags, and nothing that is only an emoji or a symbol. Keycaps and
+    symbols are dropped before NFKC, which would turn some of them into digits or letters."""
+    line = re.sub("[0-9#*]\u20e3", "", _INVISIBLE.sub("", line))
+    line = "".join(c for c in line if c != "\u2139" and unicodedata.category(c) != "So")
+    return [w for w in re.sub(r"#\w+", "", plain(line)).split() if any(c.isalnum() for c in w)]
 
 
 def _stem(w: str) -> str:
@@ -185,12 +193,11 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         problems.append("duplicate hashtags")
     first_line = caption.strip().splitlines()[0]
     need_words = rules.get("min_plain_words_line1", 0)
-    words = [w for w in re.sub(r"#\w+", "", plain(first_line)).split() if any(c.isalnum() for c in w)]
-    if len(words) < need_words:
+    if len(plain_words(first_line)) < need_words:
         problems.append("line 1 must state the subject in %d+ plain words before tags" % need_words)
     body = caption + "\n" + first_comment
     seen = [body, plain(body), plain(body, blank="")]
-    seen += [re.sub(r"[*_`~]", "", t) for t in seen[1:]]    # markdown marks
+    seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
     for pat in rules.get("banned_patterns", []):
         if any(re.search(pat, t, re.I) for t in seen):
             problems.append("banned wording: %s" % pat)

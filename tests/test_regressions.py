@@ -166,12 +166,48 @@ class Cycle2(unittest.TestCase):
             self.assertTrue(pg.check("x", "read the new post at %s now" % link, rules), link)
         for text, n in (("see node.js now", 15), ("mail me@a.co", 12), ("a.company", 9)):
             self.assertEqual(pg.weighted_len(text, 23), n, text)
-        self.assertEqual(pg.tags("see a.com/#install"), [])
 
     def test_markdown_marks_do_not_hide_banned_wording(self):
         for text in ("click the **link**", "click the _link_", "click `the` link", "click the ~~link~~"):
             found = pg.check("x", GOOD + " " + text, RULES)
             self.assertTrue(any("banned" in p for p in found), text)
+
+
+class Cycle2Review(unittest.TestCase):
+    """2026-12-22 independent review of the first cycle 2 commit."""
+    RULES = {"platforms": {"x": {"max_chars": 60, "url_weight": 23, "hashtags": [0, 2]}}}
+
+    def test_domain_like_hashtags_cannot_slip_past_the_hashtag_rules(self):
+        for mark in ("#", "\uff03"):
+            text = " ".join(mark + d for d in ("a.ai", "b.ai", "c.ai", "d.ai", "e.ai"))
+            self.assertIn("x: 5 hashtags, need 0-2", pg.check("x", "five tags " + text, self.RULES), mark)
+            self.assertIn("duplicate hashtags", pg.check("x", "%sopen.ai %sopen.ai" % (mark, mark), self.RULES))
+        self.assertEqual(pg.tags("see booking.com/,#one,#two"), ["one", "two"])      # counted as in 0.2.0
+
+    def test_valid_captions_with_domain_like_hashtags_still_pass(self):
+        rules = {"platforms": {"x": {"max_chars": 60, "url_weight": 23, "hashtags": [1, 3]}}}
+        for text in ("we are live today now #booking.com", "we are live today now \uff03booking.com",
+                     "Ya estamos en vivo hoy #opensource.Me gusta"):
+            self.assertEqual(pg.check("x", text, rules), [], text)
+            self.assertEqual(pg.weighted_len(text, 23), len(text), text)
+
+    def test_a_free_standing_markdown_mark_does_not_hide_banned_wording(self):
+        for text in ("click the * link", "click ** the link", "click the ~~ link", "click the\n* link", "click the ` link"):
+            found = pg.check("x", GOOD + " " + text, RULES)
+            self.assertTrue(any("banned" in p for p in found), text)
+
+    def test_keycaps_and_letter_like_emoji_are_not_plain_words(self):
+        for line in ("1\ufe0f\u20e3 2\ufe0f\u20e3 3\ufe0f\u20e3 4\ufe0f\u20e3", "1\u20e3 2\u20e3 3\u20e3 4\u20e3",
+                     "\u2122\ufe0f \u2139\ufe0f \u24c2\ufe0f \u2122"):
+            found = pg.check("x", line + " #opensource\nlocal llm", RULES)
+            self.assertTrue(any("line 1" in p for p in found), (line, found))
+        for line in ("We built 4 new gates", "Acme\u2122 ships open tools", "\uff37\uff45 built open tools"):
+            self.assertEqual(pg.check("x", line + " #opensource\nlocal llm", RULES), [], line)
+
+    def test_changed_rules_do_not_carry_the_released_version(self):
+        self.assertEqual(pg.__version__, "0.3.0.dev0")
+        with open(os.path.join(HERE, "..", "pyproject.toml"), encoding="utf-8") as f:
+            self.assertIn('version = "%s"' % pg.__version__, f.read())
 
 
 if __name__ == "__main__":

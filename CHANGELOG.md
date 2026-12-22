@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0.3.0.dev0)
 - Fixed: emoji, dashes and other symbols counted as plain words on line 1. A caption that passed only because of them now fails.
-- Fixed: a bare domain was not weighted as a link. With `url_weight` set, the length of a caption with a bare domain can change (a short domain now counts longer), and a `#fragment` inside it is no longer counted as a hashtag. Only the endings listed in the README are recognised.
+- Fixed: a bare domain was not weighted as a link. With `url_weight` set, the length of a caption with a bare domain can change (a short domain now counts longer). Only the endings listed in the README are recognised. A hashtag that looks like a domain (`#open.ai`) is still a hashtag.
 - Fixed: markdown marks inside a banned phrase (`click the **link**`) got through. A banned pattern now also matches text with `* _ ~` and backticks removed.
+- Changed: the version is `0.3.0.dev0`, so a receipt from these rules cannot be read as one from 0.2.0.
 - Added: receipt rows carry `utc`, `rules_sha` and `version`. A reader that rejects unknown keys must allow these three.
 - Changed: SECURITY.md no longer points to a report button that is not switched on.
 
