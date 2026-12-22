@@ -12,7 +12,7 @@ Every item under "Fixed" could let through a caption that should have been stopp
 - Fixed: a keyword matched inside another word ("ai" in "said").
 - Fixed: a byte order mark, as some Windows editors add, counted as text and changed the approval sha.
 - Changed: unreadable input gives exit code 2 and one line, not a traceback. Number-only tags such as `#1` do not count as hashtags.
-- Added: `postgate` command (pyproject.toml), CI on Linux, Windows and macOS, tests that run the README commands, SECURITY.md, CONTRIBUTING.md, issue templates.
+- Added: `postgate` command (pyproject.toml), CI on Linux and Windows, tests that run the README commands, SECURITY.md, CONTRIBUTING.md, issue templates.
 
 ## 0.1.0 - 2026-12-18 (never tagged)
 - First public packaging of code that ran in a private home lab. Rewritten to remove internal paths, names and dependencies; tests added.

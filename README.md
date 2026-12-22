@@ -65,7 +65,7 @@ GATE FAIL 9a45c472254c
 ... - no APPROVE for x caption sha ... (re-review after any edit)
 ```
 
-Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14), Windows and macOS (3.12).
+Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
 
 ## Measured results
 
