@@ -87,6 +87,8 @@ Scheduling suites (Buffer, Hootsuite and similar) show character counters and pr
 
 Apache-2.0. See `HOW-THIS-IS-MADE.md`.
 
+If this saved you time, please consider giving the repository a star.
+
 ## More from the same author
 
 - [genesis-recipes](https://github.com/BeeatriceAI/genesis-recipes): local-LLM benchmark recipes
