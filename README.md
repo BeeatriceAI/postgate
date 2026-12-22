@@ -3,14 +3,16 @@
 [![tests](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml)
 [![licence](https://img.shields.io/github/license/BeeatriceAI/postgate)](LICENSE)
 
-A fail-closed pre-publish check for social captions. You describe your rules in one JSON file; postgate reads a caption file and exits 1 with every reason if anything is off. It never posts and never calls a network.
+postgate checks a social media caption against rules you put in a JSON file. It reads the caption from a file and lists every rule the caption breaks. If anything fails, it exits with code 1 so your publishing script can stop.
+
+It never publishes a caption or makes a network request.
 
 ## In 30 seconds
-<!-- PROSE:postgate-1 -->
+A script or agent can publish a caption even when it breaks your posting rules. Put those rules in one JSON file and check each caption before publishing. Exit code 0 lets the next command run. The check runs without a network connection. The examples below show a caption that passes and one that fails.
 
 ```console
 $ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt
-GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bf
+GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bfaa55894fb369692978e2471cac9e31d66709b00c93f6d4b673a5
 $ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_fail.txt
 GATE FAIL 9a45c472254c
  - duplicate hashtags
@@ -37,9 +39,9 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 
 - Per platform: max length (optional URL weight, as X counts links as a fixed length), hashtag count range, duplicates, hashtags in a first comment (Instagram style).
 - Line 1 must state the subject in N plain words before any tag.
-- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, full-width letters folded and line breaks read as spaces.
+- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded and line breaks read as spaces.
 - Keyword coverage, whole words only: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
-- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (sha256 prefix of the exact caption) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit changes the sha and voids the approval. The last matching row wins, so a later `REJECT` cancels an `APPROVE`.
+- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`.
 - Optional receipts JSONL: id, platform, sha, pass, problems. If the receipt cannot be written, the gate does not pass.
 - A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. Keys that start with `_` are notes.
 
@@ -57,7 +59,7 @@ Or copy `postgate.py`: one file, Python 3.9 or newer, no dependencies.
 
 ```console
 $ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt --approvals examples/approvals.example.jsonl
-GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bf
+GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bfaa55894fb369692978e2471cac9e31d66709b00c93f6d4b673a5
 $ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_fail.txt --approvals examples/approvals.example.jsonl
 GATE FAIL 9a45c472254c
 ... - no APPROVE for x caption sha ... (re-review after any edit)

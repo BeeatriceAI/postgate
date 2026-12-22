@@ -1,5 +1,5 @@
-"""Regression tests for defects found in the 2026-12-22 review: places where the gate could pass
-something it should have stopped. Each one failed on 0.1.0."""
+"""Regression tests for the 2026-12-22 reviews: places where the gate could pass something it
+should have stopped."""
 import contextlib, copy, io, json, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -32,6 +32,25 @@ class Approval(unittest.TestCase):
     def test_later_reject_beats_an_earlier_approve(self):
         self.assertTrue(self.gate([approve(GOOD), approve(GOOD, verdict="REJECT")]))
         self.assertEqual(self.gate([approve(GOOD, verdict="REJECT"), approve(GOOD)]), [])
+
+
+    def test_two_captions_with_the_same_short_id_do_not_share_an_approval(self):
+        # found by brute force in under a minute: the first 12 characters of both sha256 values are equal
+        a = "Built in public: how we test every caption before posting, note 7422943 #ai #dev"
+        b = "Built in public: totally different and never reviewed text, note 9201620 #ai #dev"
+        self.assertEqual(pg.caption_sha(a)[:12], pg.caption_sha(b)[:12])
+        self.assertEqual(pg.approval_problems("x", a, [approve(a)]), [])
+        self.assertTrue(pg.approval_problems("x", b, [approve(a)]))
+
+    def test_old_short_approval_is_refused_and_says_why(self):
+        full = approve(GOOD, "Repo link in bio.")
+        for key in ("caption_sha", "first_comment_sha"):
+            old = dict(full, **{key: full[key][:12]})
+            found = self.gate([old], "Repo link in bio.")
+            self.assertEqual(len(found), 1)
+            self.assertIn("full sha256", found[0])
+            self.assertEqual(self.gate([old, full], "Repo link in bio."), [])
+            self.assertTrue(self.gate([full, dict(old, verdict="REJECT")], "Repo link in bio."))
 
 
 class Rules(unittest.TestCase):
@@ -71,7 +90,9 @@ class Text(unittest.TestCase):
         self.assertTrue(pg.phrase_in("c++", "Written in C++ today"))
 
     def test_banned_wording_split_by_invisible_or_wide_characters(self):
-        for bad in ("guaranteed\u200b results", "guaran\u00adteed results", "guaranteed\nresults", "guaranteed\u00a0results", "\uff47uaranteed results"):
+        for bad in ("guaranteed\u200b results", "guaran\u00adteed results", "guaranteed\nresults", "guaranteed\u00a0results", "\uff47uaranteed results",
+                    "guaran\ufe0fteed results", "guaran\u034fteed results", "guaran\u3164teed results", "guaran\u2800teed results",
+                    "guaran\u180bteed results", "guaranteed\u2800results", "guaranteed\u3164results"):
             self.assertTrue(any("banned" in p for p in pg.check("x", GOOD + " " + bad, RULES)), ascii(bad))
 
 

@@ -13,7 +13,7 @@ Checks per platform (all configurable in the rules file):
   * keyword coverage: at least N phrases from your keyword list appear, with
     simple inflection tolerance ("built in public" matches "build in public")
   * optional: a reviewer approval that names the SAME caption and first comment
-    (sha256 prefix), so any later edit invalidates the approval; the last row wins
+    (full sha256), so any later edit invalidates the approval; the last row wins
 Every run can append a receipt row (id, platform, pass, problems) to a JSONL file.
 """
 from __future__ import annotations
@@ -88,10 +88,16 @@ def tags(text: str) -> list[str]:
     return [t.lower() for t in TAG_RE.findall(URL_RE.sub(" ", text))]
 
 
-def plain(text: str) -> str:
-    """Text as a reader sees it: no invisible characters, full-width letters folded, single spaces."""
-    text = "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
-    return " ".join(text.split())
+# Unicode Default_Ignorable_Code_Point outside category Cf, after NFKC; and letters that look like a blank
+_INVISIBLE = re.compile("[\u034f\u17b4\u17b5\u180b-\u180f\ufe00-\ufe0f\u2065\ufff0-\ufff8\U000e0000-\U000e0fff]")
+_BLANK = re.compile("[\u115f\u1160\u2800\u3164\uffa0]")
+
+
+def plain(text: str, blank: str = " ") -> str:
+    """Text as a reader sees it: no invisible characters, full-width letters folded, single spaces.
+    blank replaces the letters that look like a space."""
+    text = _BLANK.sub(blank, _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)))
+    return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
 
 
 def _stem(w: str) -> str:
@@ -119,7 +125,13 @@ def weighted_len(text: str, url_weight: int | None) -> int:
 
 
 def caption_sha(caption: str) -> str:
-    return hashlib.sha256(caption.strip().encode("utf-8")).hexdigest()[:12]
+    """Full sha256 of the text without white space at its two ends. A shortened one can be collided."""
+    return hashlib.sha256(caption.strip().encode("utf-8")).hexdigest()
+
+
+def _shortened(got, want) -> bool:
+    """got is want, or an old shortened form of it."""
+    return got == want or (isinstance(got, str) and isinstance(want, str) and len(got) >= 8 and want.startswith(got))
 
 
 def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "") -> list[str]:
@@ -130,12 +142,18 @@ def approval_problems(platform: str, caption: str, approvals: list[dict] | None,
     verdict = None
     for a in approvals:                 # in file order: a later verdict replaces an earlier one
         _need(isinstance(a, dict), "every approval row must be a JSON object")
-        if (a.get("caption_sha") == want and a.get("first_comment_sha") == want_fc
-                and str(a.get("platform", "")).lower() == platform):
+        if str(a.get("platform", "")).lower() != platform:
+            continue
+        got = (a.get("caption_sha"), a.get("first_comment_sha"))
+        if got == (want, want_fc):
             verdict = str(a.get("verdict", "")).upper()
+        elif _shortened(got[0], want) and _shortened(got[1], want_fc):
+            verdict = "OLD"
     if verdict == "APPROVE":
         return []
     what = "%s caption sha %s" % (platform, want) + (", first comment sha %s" % want_fc if want_fc else "")
+    if verdict == "OLD":
+        return ["the approval for %s has a shortened sha, as version 0.1.0 wrote it; approve again with the full sha256" % what]
     if verdict:
         return ["latest verdict for %s is %s, not APPROVE" % (what, verdict)]
     return ["no APPROVE for %s (re-review after any edit)" % what]
@@ -167,7 +185,7 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         problems.append("line 1 must state the subject in %d+ plain words before tags" % need_words)
     body = caption + "\n" + first_comment
     for pat in rules.get("banned_patterns", []):
-        if re.search(pat, body, re.I) or re.search(pat, plain(body), re.I):
+        if any(re.search(pat, t, re.I) for t in (body, plain(body), plain(body, blank=""))):
             problems.append("banned wording: %s" % pat)
     kws = rules.get("keywords", {}).get(p, [])
     need_kw = r.get("min_keywords", 0)
