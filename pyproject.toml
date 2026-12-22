@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "postgate"
+version = "0.2.0"
+description = "Fail-closed pre-publish gate for social captions: length, hashtags, keywords, banned phrases, approval bound to exact text. Standard library only."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+keywords = ["social-media", "linter", "pre-publish", "captions", "automation"]
+
+[project.urls]
+Repository = "https://github.com/BeeatriceAI/postgate"
+Changelog = "https://github.com/BeeatriceAI/postgate/blob/main/CHANGELOG.md"
+
+[project.scripts]
+postgate = "postgate:main"
+
+[tool.setuptools]
+py-modules = ["postgate"]
