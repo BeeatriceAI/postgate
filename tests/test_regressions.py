@@ -1,6 +1,6 @@
 """Regression tests for the 2026-12-22 reviews: places where the gate could pass something it
 should have stopped."""
-import contextlib, copy, io, json, os, sys, tempfile, unittest
+import contextlib, copy, hashlib, io, json, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import postgate as pg
@@ -137,6 +137,41 @@ class Cli(unittest.TestCase):
             if self.run_cli(caption=self.put("p.txt", cap))[0] == 0:
                 posted.append(cap)
         self.assertEqual(posted, [GOOD])
+
+
+class Cycle2(unittest.TestCase):
+    def test_emoji_and_dashes_are_not_plain_words(self):
+        for line in ("\U0001F600 \U0001F525 \U0001F680 \u2728", "- - - -", "\u2014 \u2022 | ..."):
+            found = pg.check("x", line + " #opensource\nlocal llm", RULES)
+            self.assertTrue(any("line 1" in p for p in found), (line, found))
+        self.assertEqual(pg.check("x", GOOD, RULES), [])
+
+    def test_receipt_records_time_version_and_which_rules(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            cap, out = os.path.join(d, "c.txt"), os.path.join(d, "r.jsonl")
+            with open(cap, "w", encoding="utf-8") as f:
+                f.write(GOOD)
+            rules = os.path.join(EX, "rules.example.json")
+            self.assertEqual(pg.main(["--rules", rules, "--platform", "x", "--caption", cap, "--receipts", out]), 0)
+            with open(out, encoding="utf-8") as f:
+                row = json.loads(f.read())
+            with open(rules, "rb") as f:
+                self.assertEqual(row.get("rules_sha"), hashlib.sha256(f.read()).hexdigest())
+            self.assertEqual(row.get("version"), pg.__version__)
+            self.assertRegex(row.get("utc", ""), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
+
+    def test_bare_domain_is_weighted_as_a_link(self):
+        rules = {"platforms": {"x": {"max_chars": 30, "url_weight": 23}}}
+        for link in ("a.co", "www.a.co.uk", "A.IO/x"):
+            self.assertTrue(pg.check("x", "read the new post at %s now" % link, rules), link)
+        for text, n in (("see node.js now", 15), ("mail me@a.co", 12), ("a.company", 9)):
+            self.assertEqual(pg.weighted_len(text, 23), n, text)
+        self.assertEqual(pg.tags("see a.com/#install"), [])
+
+    def test_markdown_marks_do_not_hide_banned_wording(self):
+        for text in ("click the **link**", "click the _link_", "click `the` link", "click the ~~link~~"):
+            found = pg.check("x", GOOD + " " + text, RULES)
+            self.assertTrue(any("banned" in p for p in found), text)
 
 
 if __name__ == "__main__":

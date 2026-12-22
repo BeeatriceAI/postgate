@@ -37,12 +37,12 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 
 ## Design
 
-- Per platform: max length (optional URL weight, as X counts links as a fixed length), hashtag count range, duplicates, hashtags in a first comment (Instagram style).
-- Line 1 must state the subject in N plain words before any tag.
-- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded and line breaks read as spaces.
+- Per platform: max length (optional URL weight, as X counts links as a fixed length; with a weight set, a bare domain ending in `.com .net .org .io .ai .co .app .dev .me .uk` counts as a link too), hashtag count range, duplicates, hashtags in a first comment (Instagram style).
+- Line 1 must state the subject in N plain words before any tag. A word needs at least one letter or digit, so emoji and dashes do not count.
+- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded, line breaks read as spaces and the markdown marks `* _ ~` and backtick removed.
 - Keyword coverage, whole words only: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
 - Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`.
-- Optional receipts JSONL: id, platform, sha, pass, problems. If the receipt cannot be written, the gate does not pass.
+- Optional receipts JSONL: id, platform, sha, time (UTC), `rules_sha` (sha256 of the rules file as read), version, pass, problems. If the receipt cannot be written, the gate does not pass.
 - A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. Keys that start with `_` are notes.
 
 ## Install
@@ -65,7 +65,7 @@ GATE FAIL 9a45c472254c
 ... - no APPROVE for x caption sha ... (re-review after any edit)
 ```
 
-Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
+Tests: `python -m unittest discover -s tests` (30 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
 
 ## Measured results
 
@@ -73,6 +73,8 @@ None claimed. This is a rule checker; its value is that the rules run every time
 
 ## Limits
 
+- A bare domain with an ending outside the list above is counted by its typed length. Markdown links and other markup are not parsed; only the marks `* _ ~` and backtick are removed before the banned-wording check.
+- A receipt says what was checked and with which rules file. It is not signed and can be edited.
 - The example limits and hashtag ranges are examples: platforms change them, and X counts weighted characters, not simply code points. The check is deliberately simple and errs by using raw length when no weight is set.
 - It checks form, not truth, tone or policy compliance. It does not know about platform AI-disclosure labels, links previews or media rules.
 - Keyword inflection is simple and English only.
