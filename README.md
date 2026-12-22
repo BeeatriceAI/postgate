@@ -1,6 +1,35 @@
 # postgate
 
-A fail-closed pre-publish check for social captions. You describe your rules in one JSON file; postgate reads a caption file and exits 1 with every reason if anything is off. It never posts and never calls a network.
+[![tests](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml)
+[![licence](https://img.shields.io/github/license/BeeatriceAI/postgate)](LICENSE)
+
+postgate checks a social media caption against rules you put in a JSON file. It reads the caption from a file and lists every rule the caption breaks. If anything fails, it exits with code 1 so your publishing script can stop.
+
+It never publishes a caption or makes a network request.
+
+## In 30 seconds
+A script or agent can publish a caption even when it breaks your posting rules. Put those rules in one JSON file and check each caption before publishing. Exit code 0 lets the next command run. The check runs without a network connection. The examples below show a caption that passes and one that fails.
+
+```console
+$ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt
+GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bfaa55894fb369692978e2471cac9e31d66709b00c93f6d4b673a5
+$ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_fail.txt
+GATE FAIL 9a45c472254c
+ - duplicate hashtags
+ - line 1 must state the subject in 4+ plain words before tags
+ - banned wording: \bclick the link\b
+ - x: uses 0 keyword phrases, need 1
+```
+
+Put it in front of whatever posts for you: `postgate --rules rules.json --platform x --caption post.txt && your-post-command`
+
+| Exit code | Meaning |
+|---|---|
+| 0 | every rule passed |
+| 1 | at least one rule failed; every reason is printed |
+| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, receipt could not be written |
+
+The test suite runs the commands above and compares the output.
 
 ## Problem
 
@@ -10,23 +39,33 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 
 - Per platform: max length (optional URL weight, as X counts links as a fixed length), hashtag count range, duplicates, hashtags in a first comment (Instagram style).
 - Line 1 must state the subject in N plain words before any tag.
-- Banned patterns (regex) over caption plus first comment.
-- Keyword coverage: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
-- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (sha256 prefix of the exact caption) and `verdict: APPROVE`. Any edit changes the sha and voids the approval.
-- Optional receipts JSONL: id, platform, sha, pass, problems.
+- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded and line breaks read as spaces.
+- Keyword coverage, whole words only: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
+- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`.
+- Optional receipts JSONL: id, platform, sha, pass, problems. If the receipt cannot be written, the gate does not pass.
+- A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. Keys that start with `_` are notes.
 
-## Install and use
-
-Python 3.9+, no dependencies.
+## Install
 
 ```
-python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt
-python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_fail.txt
+pip install git+https://github.com/BeeatriceAI/postgate
 ```
 
-Build-machine output: the first prints `GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bf`; the second prints `GATE FAIL` with four reasons (duplicate hashtags, line 1, banned wording, keywords) and exits 1.
+Or copy `postgate.py`: one file, Python 3.9 or newer, no dependencies.
 
-Tests: `python -I -B -m unittest discover -s tests` (11 tests).
+## Approval bound to the exact text
+
+`examples/approvals.example.jsonl` approves one caption. The approved one passes; a caption nobody approved does not:
+
+```console
+$ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt --approvals examples/approvals.example.jsonl
+GATE PASS 8cd8caef3fd8  caption sha 5662ef6a86bfaa55894fb369692978e2471cac9e31d66709b00c93f6d4b673a5
+$ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_fail.txt --approvals examples/approvals.example.jsonl
+GATE FAIL 9a45c472254c
+... - no APPROVE for x caption sha ... (re-review after any edit)
+```
+
+Tests: `python -m unittest discover -s tests`. CI runs the tests on Linux (Python 3.9, 3.12, 3.14), Windows and macOS (3.12).
 
 ## Measured results
 
@@ -36,7 +75,8 @@ None claimed. This is a rule checker; its value is that the rules run every time
 
 - The example limits and hashtag ranges are examples: platforms change them, and X counts weighted characters, not simply code points. The check is deliberately simple and errs by using raw length when no weight is set.
 - It checks form, not truth, tone or policy compliance. It does not know about platform AI-disclosure labels, links previews or media rules.
-- Keyword matching is stemming-lite, English only.
+- Keyword inflection is simple and English only.
+- Look-alike letters from other alphabets (a Cyrillic letter inside a Latin word) are not folded, so a banned phrase written that way gets through.
 - It cannot verify that an approval came from a real reviewer; it only checks the file names this exact caption.
 
 ## Honest comparison

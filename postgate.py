@@ -2,7 +2,8 @@
 
 Standard library only. Reads a rules file (JSON), a caption, and optionally a
 first comment, a keyword list and a reviewer-approval file. Exit 0 means every
-rule passed; exit 1 prints every reason. It never posts anything.
+rule passed; exit 1 prints every reason; exit 2 means the check could not run (unreadable
+input, or a rules file with an unknown or wrong setting). It never posts anything.
 
 Checks per platform (all configurable in the rules file):
   * body length limit (URLs can be weighted, as some platforms do)
@@ -11,8 +12,8 @@ Checks per platform (all configurable in the rules file):
   * banned phrases (regex)
   * keyword coverage: at least N phrases from your keyword list appear, with
     simple inflection tolerance ("built in public" matches "build in public")
-  * optional: a reviewer approval that names the SAME caption (sha256 prefix),
-    so any later edit invalidates the approval
+  * optional: a reviewer approval that names the SAME caption and first comment
+    (full sha256), so any later edit invalidates the approval; the last row wins
 Every run can append a receipt row (id, platform, pass, problems) to a JSONL file.
 """
 from __future__ import annotations
@@ -23,16 +24,80 @@ import json
 import pathlib
 import re
 import sys
+import unicodedata
 
-__version__ = "0.1.0"
-TAG_RE = re.compile(r"(?<![\w&])#([A-Za-z0-9_]{2,})")
+__version__ = "0.2.0"
+TAG_RE = re.compile(r"(?<![\w&])[#\uff03](\w*[^\W\d]\w*)")   # any script; "#1" is not a tag
+WORD_RE = re.compile(r"\w+(?:\.\w+)*")
 URL_RE = re.compile(r"https?://\S+")
 _IRREGULAR = {"built": "build", "made": "make", "ran": "run", "wrote": "write", "written": "write",
               "grew": "grow", "grown": "grow"}
 
 
+TOP_KEYS = {"platforms", "keywords", "banned_patterns", "min_plain_words_line1"}
+PLATFORM_KEYS = {"max_chars", "url_weight", "hashtags", "tags_in_first_comment", "min_keywords"}
+
+
+class ConfigError(ValueError):
+    """The rules or approvals cannot be trusted, so nothing can pass."""
+
+
+def _need(ok: bool, why: str) -> None:
+    if not ok:
+        raise ConfigError(why)
+
+
+def _count(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _strings(v) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)
+
+
+def validate_rules(rules) -> None:
+    """Refuse a rules file with an unknown or wrong setting: a misspelt rule is a rule that never
+    runs. Keys that start with "_" are notes."""
+    def known(d, allowed, where):
+        _need(isinstance(d, dict), "%s must be a JSON object" % where)
+        bad = sorted(k for k in d if k not in allowed and not k.startswith("_"))
+        _need(not bad, "unknown setting in %s: %s" % (where, ", ".join(bad)))
+
+    known(rules, TOP_KEYS, "rules")
+    _need(isinstance(rules.get("platforms"), dict) and rules["platforms"], "rules need a non-empty 'platforms' object")
+    _need(_count(rules.get("min_plain_words_line1", 0)), "min_plain_words_line1 must be a whole number")
+    _need(_strings(rules.get("banned_patterns", [])), "banned_patterns must be a list of strings")
+    for pat in rules.get("banned_patterns", []):
+        try:
+            re.compile(pat)
+        except re.error as e:
+            raise ConfigError("banned pattern %r is not a valid regex: %s" % (pat, e))
+    kws = rules.get("keywords", {})
+    _need(isinstance(kws, dict) and all(_strings(v) for v in kws.values()), "keywords must map a platform to a list of strings")
+    for name, r in rules["platforms"].items():
+        known(r, PLATFORM_KEYS, "platform %r" % name)
+        for k in ("max_chars", "url_weight", "min_keywords"):
+            _need(_count(r.get(k, 0)), "%s.%s must be a whole number" % (name, k))
+        h = r.get("hashtags", [0, 0])
+        _need(isinstance(h, list) and len(h) == 2 and all(_count(x) for x in h) and h[0] <= h[1],
+              "%s.hashtags must be [lowest, highest]" % name)
+        _need(isinstance(r.get("tags_in_first_comment", False), bool), "%s.tags_in_first_comment must be true or false" % name)
+
+
 def tags(text: str) -> list[str]:
-    return [t.lower() for t in TAG_RE.findall(text)]
+    return [t.lower() for t in TAG_RE.findall(URL_RE.sub(" ", text))]
+
+
+# Unicode Default_Ignorable_Code_Point outside category Cf, after NFKC; and letters that look like a blank
+_INVISIBLE = re.compile("[\u034f\u17b4\u17b5\u180b-\u180f\ufe00-\ufe0f\u2065\ufff0-\ufff8\U000e0000-\U000e0fff]")
+_BLANK = re.compile("[\u115f\u1160\u2800\u3164\uffa0]")
+
+
+def plain(text: str, blank: str = " ") -> str:
+    """Text as a reader sees it: no invisible characters, full-width letters folded, single spaces.
+    blank replaces the letters that look like a space."""
+    text = _BLANK.sub(blank, _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)))
+    return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
 
 
 def _stem(w: str) -> str:
@@ -45,10 +110,10 @@ def _stem(w: str) -> str:
 
 def phrase_in(phrase: str, text: str) -> bool:
     phrase, text = phrase.lower(), text.lower()
-    if phrase in text:
+    if re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text):
         return True
-    words = [_stem(w) for w in re.findall(r"[a-z0-9.]+", text)]
-    target = [_stem(w) for w in re.findall(r"[a-z0-9.]+", phrase)]
+    words = [_stem(w) for w in WORD_RE.findall(text)]
+    target = [_stem(w) for w in WORD_RE.findall(phrase)]
     n = len(target)
     return n > 0 and any(words[i:i + n] == target for i in range(len(words) - n + 1))
 
@@ -60,22 +125,43 @@ def weighted_len(text: str, url_weight: int | None) -> int:
 
 
 def caption_sha(caption: str) -> str:
-    return hashlib.sha256(caption.strip().encode("utf-8")).hexdigest()[:12]
+    """Full sha256 of the text without white space at its two ends. A shortened one can be collided."""
+    return hashlib.sha256(caption.strip().encode("utf-8")).hexdigest()
 
 
-def approval_problems(platform: str, caption: str, approvals: list[dict] | None) -> list[str]:
+def _shortened(got, want) -> bool:
+    """got is want, or an old shortened form of it."""
+    return got == want or (isinstance(got, str) and isinstance(want, str) and len(got) >= 8 and want.startswith(got))
+
+
+def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "") -> list[str]:
     if approvals is None:
         return ["no reviewer approval supplied for this exact caption"]
     want = caption_sha(caption)
-    for a in approvals:
-        if (a.get("caption_sha") == want and str(a.get("platform", "")).lower() == platform
-                and str(a.get("verdict", "")).upper() == "APPROVE"):
-            return []
-    return ["no APPROVE for %s caption sha %s (re-review after any edit)" % (platform, want)]
+    want_fc = caption_sha(first_comment) if first_comment.strip() else None
+    verdict = None
+    for a in approvals:                 # in file order: a later verdict replaces an earlier one
+        _need(isinstance(a, dict), "every approval row must be a JSON object")
+        if str(a.get("platform", "")).lower() != platform:
+            continue
+        got = (a.get("caption_sha"), a.get("first_comment_sha"))
+        if got == (want, want_fc):
+            verdict = str(a.get("verdict", "")).upper()
+        elif _shortened(got[0], want) and _shortened(got[1], want_fc):
+            verdict = "OLD"
+    if verdict == "APPROVE":
+        return []
+    what = "%s caption sha %s" % (platform, want) + (", first comment sha %s" % want_fc if want_fc else "")
+    if verdict == "OLD":
+        return ["the approval for %s has a shortened sha, as version 0.1.0 wrote it; approve again with the full sha256" % what]
+    if verdict:
+        return ["latest verdict for %s is %s, not APPROVE" % (what, verdict)]
+    return ["no APPROVE for %s (re-review after any edit)" % what]
 
 
 def check(platform: str, caption: str, rules: dict, first_comment: str = "",
           approvals: list[dict] | None = None, require_approval: bool = False) -> list[str]:
+    validate_rules(rules)
     p = platform.lower()
     plat = rules.get("platforms", {})
     if p not in plat:
@@ -99,7 +185,7 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         problems.append("line 1 must state the subject in %d+ plain words before tags" % need_words)
     body = caption + "\n" + first_comment
     for pat in rules.get("banned_patterns", []):
-        if re.search(pat, body, re.I):
+        if any(re.search(pat, t, re.I) for t in (body, plain(body), plain(body, blank=""))):
             problems.append("banned wording: %s" % pat)
     kws = rules.get("keywords", {}).get(p, [])
     need_kw = r.get("min_keywords", 0)
@@ -108,40 +194,54 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         if len(used) < need_kw:
             problems.append("%s: uses %d keyword phrases, need %d" % (p, len(used), need_kw))
     if require_approval:
-        problems += approval_problems(p, caption, approvals)
+        problems += approval_problems(p, caption, approvals, first_comment)
     return problems
 
 
+def _text(path: str) -> str:
+    return pathlib.Path(path).read_text(encoding="utf-8-sig")     # Windows editors may add a byte order mark
+
+
 def main(argv=None) -> int:
+    try:
+        return _run(argv)
+    except (OSError, ValueError) as e:       # ConfigError, bad JSON and bad UTF-8 are ValueErrors
+        print("GATE ERROR (nothing passed): %s" % e, file=sys.stderr)
+        return 2
+
+
+def _run(argv) -> int:
     ap = argparse.ArgumentParser(prog="postgate", description=__doc__.split("\n\n")[0])
     ap.add_argument("--rules", required=True, help="rules JSON (see examples/rules.example.json)")
     ap.add_argument("--platform", required=True)
     ap.add_argument("--caption", required=True, help="file holding the caption")
     ap.add_argument("--first-comment", help="file holding the first comment")
-    ap.add_argument("--approvals", help="JSONL of {platform, caption_sha, verdict}; makes approval mandatory")
+    ap.add_argument("--approvals", help="JSONL of {platform, caption_sha, first_comment_sha, verdict}; makes approval mandatory")
+    ap.add_argument("--version", action="version", version="postgate " + __version__)
     ap.add_argument("--receipts", help="append a receipt row to this JSONL file")
     ns = ap.parse_args(argv)
-    rules = json.loads(pathlib.Path(ns.rules).read_text(encoding="utf-8"))
-    cap = pathlib.Path(ns.caption).read_text(encoding="utf-8")
-    fc = pathlib.Path(ns.first_comment).read_text(encoding="utf-8") if ns.first_comment else ""
+    rules = json.loads(_text(ns.rules))
+    cap = _text(ns.caption)
+    fc = _text(ns.first_comment) if ns.first_comment else ""
     appr = None
     if ns.approvals and pathlib.Path(ns.approvals).exists():
-        appr = [json.loads(x) for x in pathlib.Path(ns.approvals).read_text(encoding="utf-8").splitlines() if x.strip()]
+        appr = [json.loads(x) for x in _text(ns.approvals).split("\n") if x.strip()]
     probs = check(ns.platform, cap, rules, fc, appr, require_approval=bool(ns.approvals))
     rid = hashlib.sha256((ns.platform + cap + fc).encode()).hexdigest()[:12]
     if ns.receipts:
-        try:
-            with open(ns.receipts, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"id": rid, "platform": ns.platform, "caption_sha": caption_sha(cap),
-                                    "pass": not probs, "problems": probs}) + "\n")
-        except OSError:
-            pass
+        # a receipt that was asked for and cannot be written is an error (exit 2), not a pass
+        row = {"id": rid, "platform": ns.platform, "caption_sha": caption_sha(cap)}
+        if fc.strip():
+            row["first_comment_sha"] = caption_sha(fc)
+        with open(ns.receipts, "a", encoding="utf-8") as f:
+            f.write(json.dumps(dict(row, **{"pass": not probs, "problems": probs})) + "\n")
     if probs:
         print("GATE FAIL " + rid)
         for x in probs:
             print(" - " + x)
         return 1
-    print("GATE PASS %s  caption sha %s" % (rid, caption_sha(cap)))
+    print("GATE PASS %s  caption sha %s%s" % (rid, caption_sha(cap),
+                                              "  first comment sha " + caption_sha(fc) if fc.strip() else ""))
     return 0
 
 
