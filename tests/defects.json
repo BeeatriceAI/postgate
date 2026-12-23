@@ -503,8 +503,8 @@
   "file": "postgate.py",
   "what": "An empty `--approvals` (a shell variable that was not set) let a caption pass without any approval; an empty `--first-comment` or `--receipts` skipped the comment or the receipt.",
   "test": "test_regressions.Cli.test_an_empty_option_value_does_not_switch_a_check_off",
-  "fails_with": "was given an empty value",
-  "fails_at": "self.assertIn(flag + \" was given an empty value\", out)",
+  "fails_with": "1 != 2",
+  "fails_at": "self.assertEqual(rc, 2, out)",
   "undo": [
    {
     "fixed": [

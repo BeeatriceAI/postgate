@@ -140,7 +140,7 @@ class Cli(unittest.TestCase):
 
     def test_an_empty_option_value_does_not_switch_a_check_off(self):
         """`--approvals "$FILE"` with FILE unset gives the gate an empty value."""
-        for flag in ("--approvals", "--first-comment", "--receipts"):
+        for flag in ("--receipts", "--first-comment", "--approvals"):     # the history check reads the last
             for value in ("", "  "):
                 with self.subTest(flag=flag, value=value):
                     rc, out = self.run_cli(flag, value)

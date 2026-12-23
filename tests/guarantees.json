@@ -130,7 +130,7 @@
   "guarantee": "An empty `--approvals`, `--first-comment` or `--receipts` is an error; the check is not skipped.",
   "file": "postgate.py",
   "test": "test_regressions.Cli.test_an_empty_option_value_does_not_switch_a_check_off",
-  "fails_with": "was given an empty value",
+  "fails_with": "1 != 2",
   "undo": [
    {
     "fixed": [
@@ -141,6 +141,6 @@
     ]
    }
   ],
-  "fails_at": "self.assertIn(flag + \" was given an empty value\", out)"
+  "fails_at": "self.assertEqual(rc, 2, out)"
  }
 ]
