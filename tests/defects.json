@@ -7,6 +7,7 @@
   "what": "An approval covered only the caption, so the first comment could be changed after the review.",
   "test": "test_regressions.Approval.test_first_comment_edit_voids_the_approval",
   "fails_with": "[] is not true",
+  "fails_at": "self.gate(rows, \"Buy this now.\")",
   "undo": [
    {
     "fixed": [
@@ -26,6 +27,7 @@
   "what": "An early `APPROVE` won over a later `REJECT` of the same text.",
   "test": "test_regressions.Approval.test_later_reject_beats_an_earlier_approve",
   "fails_with": "[] is not true",
+  "fails_at": "self.gate([approve(GOOD), approve(GOOD, verdict=\"REJECT\")])",
   "undo": [
    {
     "fixed": [
@@ -69,6 +71,7 @@
   "what": "A receipt that was asked for and could not be written was ignored, and the gate passed.",
   "test": "test_regressions.Cli.test_receipt_that_cannot_be_written_fails_the_gate",
   "fails_with": "0 == 0",
+  "fails_at": "self.assertNotEqual(rc, 0)",
   "undo": [
    {
     "fixed": [
@@ -93,6 +96,7 @@
   "what": "A banned phrase with a zero-width character, a line break or a full-width letter inside it passed.",
   "test": "test_regressions.Text.test_banned_wording_split_by_invisible_or_wide_characters",
   "fails_with": "False is not true",
+  "fails_at": "self.assertTrue(any(\"banned\" in p for p in pg.check(\"x\", GOOD + \" \" + bad, RULES)), ascii(bad))",
   "undo": [
    {
     "fixed": [
@@ -150,6 +154,7 @@
   "what": "A keyword matched inside another word (\"ai\" in \"said\").",
   "test": "test_regressions.Text.test_keyword_must_be_a_whole_word",
   "fails_with": "True is not false",
+  "fails_at": "pg.phrase_in(\"ai\", \"she said it again\")",
   "undo": [
    {
     "fixed": [
@@ -169,6 +174,7 @@
   "what": "A byte order mark, as some Windows editors add, counted as text and changed the approval sha.",
   "test": "test_regressions.Cli.test_windows_byte_order_mark_does_not_change_the_result",
   "fails_with": "caption sha",
+  "fails_at": "self.put(\"bom.txt\", GOOD, \"utf-8-sig\")",
   "undo": [
    {
     "fixed": [
@@ -188,6 +194,7 @@
   "what": "Approvals used 12 characters of the sha256; two different captions with the same short id could share one approval.",
   "test": "test_regressions.Approval.test_two_captions_with_the_same_short_id_do_not_share_an_approval",
   "fails_with": "[] is not true",
+  "fails_at": "pg.approval_problems(\"x\", b, [approve(a)])",
   "undo": [
    {
     "fixed": [
@@ -207,6 +214,7 @@
   "what": "The fix for hidden-banned-wording missed variation selectors and letters that look like a blank.",
   "test": "test_regressions.Text.test_banned_wording_split_by_variation_selectors_or_blank_letters",
   "fails_with": "False is not true",
+  "fails_at": "self.assertTrue(any(\"banned\" in p for p in pg.check(\"x\", GOOD + \" \" + bad, RULES)), ascii(bad))",
   "undo": [
    {
     "fixed": [
@@ -226,6 +234,7 @@
   "what": "Emoji and dashes counted as plain words on line 1.",
   "test": "test_regressions.Cycle2.test_emoji_and_dashes_are_not_plain_words",
   "fails_with": "False is not true",
+  "fails_at": "any(\"line 1\" in p for p in found)",
   "undo": [
    {
     "fixed": [
@@ -245,6 +254,7 @@
   "what": "With `url_weight` set, a link typed without `http://` was counted by its typed length, so a caption could be over the limit and pass.",
   "test": "test_regressions.Cycle2.test_bare_domain_is_weighted_as_a_link",
   "fails_with": "[] is not true : a.co",
+  "fails_at": "pg.check(\"x\", \"read the new post at %s now\" % link, rules)",
   "undo": [
    {
     "fixed": [
@@ -264,6 +274,7 @@
   "what": "Markdown marks inside a banned phrase (`click the **link**`) hid it.",
   "test": "test_regressions.Cycle2.test_markdown_marks_do_not_hide_banned_wording",
   "fails_with": "False is not true",
+  "fails_at": "any(\"banned\" in p for p in found)",
   "undo": [
    {
     "fixed": [
@@ -284,6 +295,7 @@
   "what": "The fix for bare-domain-length removed `#open.ai` as a link, so such hashtags were no longer counted.",
   "test": "test_regressions.Cycle2Review.test_domain_like_hashtags_cannot_slip_past_the_hashtag_rules",
   "fails_with": "not found in",
+  "fails_at": "self.assertIn(\"x: 5 hashtags, need 0-2\"",
   "undo": [
    {
     "fixed": [
@@ -311,6 +323,7 @@
   "what": "The fix for markdown-marks missed a mark that stands alone (`click the * link`).",
   "test": "test_regressions.Cycle2Review.test_a_free_standing_markdown_mark_does_not_hide_banned_wording",
   "fails_with": "False is not true",
+  "fails_at": "any(\"banned\" in p for p in found)",
   "undo": [
    {
     "fixed": [
@@ -330,6 +343,7 @@
   "what": "The fix for symbols-as-words missed keycap emoji and signs such as the trade mark sign.",
   "test": "test_regressions.Cycle2Review.test_keycaps_and_letter_like_emoji_are_not_plain_words",
   "fails_with": "False is not true",
+  "fails_at": "any(\"line 1\" in p for p in found)",
   "undo": [
    {
     "fixed": [
@@ -339,6 +353,26 @@
     ],
     "before": [
      ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "guard-skips-pull-requests",
+  "fixed": "2026-12-22",
+  "commit": "930898f",
+  "file": "tools/commit_email_check.py",
+  "what": "The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked.",
+  "test": "test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked",
+  "fails_with": "0 != 1",
+  "fails_at": "self.assertEqual(self.check()[0], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "    revs = revs or [\"HEAD\", \"--branches\", \"--tags\"]"
+    ],
+    "before": [
+     "    revs = revs or [\"--branches\", \"--tags\"]"
     ]
    }
   ]

@@ -1,6 +1,6 @@
 """The outbox folder stays empty unless the gate clearly passed this exact text. The first tests use the
 real gate, the others stand-ins for a gate that breaks in some way."""
-import contextlib, hashlib, io, json, os, sys, tempfile, unittest
+import contextlib, hashlib, io, json, os, subprocess, sys, tempfile, unittest
 from unittest import mock
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 EX = os.path.join(ROOT, "examples")
@@ -55,6 +55,9 @@ class Publisher(unittest.TestCase):
         self.assertEqual(self.sent(), [TEXT])
         rc, out = self.publish()                    # a second run does not publish it again
         self.assertEqual((rc, self.sent()), (2, [TEXT]), out)
+        self.caption = self.put("c.txt", "\n" + TEXT + "\n\n")      # the same text for the gate, so also for us
+        rc, out = self.publish()
+        self.assertEqual((rc, self.sent()), (2, [TEXT]), out)
 
     def test_a_caption_that_breaks_a_rule(self):
         self.caption = self.put("bad.txt", TEXT + " guaranteed results")
@@ -101,10 +104,20 @@ class Publisher(unittest.TestCase):
 
     def test_gate_exits_0_with_output_that_is_not_a_clear_pass(self):
         other = PASS[:-64] + "0" * 64
-        for text in ("", "OK", "GATE FAIL 0123456789ab", PASS[:-1], PASS + "0", other, PASS + "\n" + PASS,
+        for text in ("", "OK", "GATE FAIL 0123456789ab", PASS[:-1], PASS + "0", other, PASS + "\n" + PASS, PASS + "\n\n",
                      PASS + "\nGATE FAIL 0123456789ab", "note: " + PASS):
             self.assertNothingSent(2, self.fake("print(%r)" % text))
         self.assertNothingSent(2, self.fake("sys.stdout.buffer.write(b'\\xff\\xfe\\x00' + %r)" % PASS.encode()))
+
+    def test_gate_prints_pass_and_also_an_error(self):
+        self.assertNothingSent(2, self.fake("print(%r)\nprint('GATE ERROR', file=sys.stderr)" % PASS))
+
+    def test_a_timeout_that_is_no_usable_number_is_refused(self):
+        for value in ("inf", "nan", "0", "-1", "1e300"):
+            with self.assertRaises(SystemExit) as c, contextlib.redirect_stderr(io.StringIO()):
+                self.publish("--timeout", value)
+            self.assertEqual(c.exception.code, 2, value)
+        self.assertEqual(self.sent(), [])
 
     # ---- the text changes, or the outbox fails
 
@@ -117,6 +130,24 @@ class Publisher(unittest.TestCase):
     def test_outbox_write_that_fails_leaves_nothing_behind(self):
         with mock.patch.object(pub.os, "fsync", side_effect=OSError("disk full")):
             self.assertNothingSent(2, self.publish())
+
+    def test_publisher_killed_while_writing_leaves_no_post_and_can_be_run_again(self):
+        code = ("import os, sys; sys.path.insert(0, sys.argv[1]); import dry_run_publisher as pub\n"
+                "pub.os.fsync = lambda fd: os._exit(9)\npub.write_to_outbox(sys.argv[2], 'x', 'half a post')")
+        self.assertEqual(subprocess.run([sys.executable, "-B", "-c", code, EX, self.outbox]).returncode, 9)
+        self.assertEqual([n for n in os.listdir(self.outbox) if not n.endswith(".tmp")], [])
+        pub.write_to_outbox(self.outbox, "x", "half a post")
+        self.assertEqual(len([n for n in os.listdir(self.outbox) if not n.endswith(".tmp")]), 1)
+
+    def test_a_reader_that_went_away_does_not_change_the_exit_code(self):
+        read, write = os.pipe()
+        os.close(read)
+        try:
+            p = subprocess.run([sys.executable, "-B", os.path.join(EX, "dry_run_publisher.py"), "--rules", self.rules, "--platform", "x",
+                                "--caption", self.caption, "--outbox", self.outbox], stdout=write, stderr=subprocess.PIPE)
+        finally:
+            os.close(write)
+        self.assertEqual((p.returncode, p.stderr, self.sent()), (0, b"", [TEXT]))
 
 
 if __name__ == "__main__":

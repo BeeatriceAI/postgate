@@ -1,6 +1,6 @@
 # Defects found and fixed
 
-Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and fixed on 2026-12-22; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged.
+Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
 
 | Id | What went wrong | Fix commit | Regression test |
 |---|---|---|---|
@@ -21,6 +21,7 @@ Real defects of this repository, each with the commit that fixed it and the test
 | domain-like-hashtags | The fix for bare-domain-length removed `#open.ai` as a link, so such hashtags were no longer counted. (review) | `d573ba2` | `test_regressions.Cycle2Review.test_domain_like_hashtags_cannot_slip_past_the_hashtag_rules` |
 | free-standing-mark | The fix for markdown-marks missed a mark that stands alone (`click the * link`). (review) | `d573ba2` | `test_regressions.Cycle2Review.test_a_free_standing_markdown_mark_does_not_hide_banned_wording` |
 | keycaps-as-words | The fix for symbols-as-words missed keycap emoji and signs such as the trade mark sign. (review) | `d573ba2` | `test_regressions.Cycle2Review.test_keycaps_and_letter_like_emoji_are_not_plain_words` |
+| guard-skips-pull-requests | The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked. | `930898f` | `test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked` |
 
 Check it yourself:
 
@@ -29,6 +30,6 @@ python tools/revert_check.py             # undo each fix in a temporary copy
 python tools/revert_check.py --history   # use the file from git before and at each fix commit
 ```
 
-For every row the named test has to fail without the fix, with the expected message, and pass with it. The test suite runs the first command; CI also runs the second. The passages that are undone are in `tests/defects.json`.
+For every row the named test has to fail without the fix, with the expected message, and pass with it. The test suite runs the first command; CI also runs the second. The undone passages are in `tests/defects.json`; they bring the old behaviour back, but are not always the old code word for word. The second command uses the real old file.
 
 What this does not show: that the list is complete, that a defect cannot come back in a form the test does not cover, or that there are no others.
