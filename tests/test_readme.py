@@ -11,7 +11,7 @@ class ReadmeExamples(unittest.TestCase):
         self.assertTrue(blocks, "README has no console example")
         with tempfile.TemporaryDirectory() as d:
             work = os.path.join(d, "repo")
-            shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__", "build", "*.egg-info"))
+            shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__", "build", "*.egg-info", "outbox"))
             for step in re.findall(r"^\$ (.*)\n((?:(?!\$ ).*\n)*)", "".join(blocks), re.M):
                 command, want = step
                 argv = shlex.split(command)

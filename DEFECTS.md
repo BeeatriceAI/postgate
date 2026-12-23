@@ -1,0 +1,34 @@
+# Defects found and fixed
+
+Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and fixed on 2026-12-22; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged.
+
+| Id | What went wrong | Fix commit | Regression test |
+|---|---|---|---|
+| first-comment-not-covered | An approval covered only the caption, so the first comment could be changed after the review. | `2d89622` | `test_regressions.Approval.test_first_comment_edit_voids_the_approval` |
+| early-approve-wins | An early `APPROVE` won over a later `REJECT` of the same text. | `2d89622` | `test_regressions.Approval.test_later_reject_beats_an_earlier_approve` |
+| misspelt-setting | A misspelt setting in the rules file was ignored, so that rule never ran. | `2d89622` | `test_regressions.Cli.test_a_misspelt_limit_does_not_let_a_long_caption_pass` |
+| lost-receipt | A receipt that was asked for and could not be written was ignored, and the gate passed. | `2d89622` | `test_regressions.Cli.test_receipt_that_cannot_be_written_fails_the_gate` |
+| hidden-banned-wording | A banned phrase with a zero-width character, a line break or a full-width letter inside it passed. | `2d89622` | `test_regressions.Text.test_banned_wording_split_by_invisible_or_wide_characters` |
+| uncounted-hashtags | Hashtags with accents, in other scripts or one letter long were not counted. | `2d89622` | `test_regressions.Text.test_non_ascii_and_one_letter_hashtags_count` |
+| link-fragment-as-hashtag | `#install` inside a link was counted as a hashtag. | `2d89622` | `test_regressions.Text.test_numbers_and_link_fragments_are_not_hashtags` |
+| keyword-inside-a-word | A keyword matched inside another word ("ai" in "said"). | `2d89622` | `test_regressions.Text.test_keyword_must_be_a_whole_word` |
+| byte-order-mark | A byte order mark, as some Windows editors add, counted as text and changed the approval sha. | `2d89622` | `test_regressions.Cli.test_windows_byte_order_mark_does_not_change_the_result` |
+| short-approval-sha | Approvals used 12 characters of the sha256; two different captions with the same short id could share one approval. | `6295528` | `test_regressions.Approval.test_two_captions_with_the_same_short_id_do_not_share_an_approval` |
+| more-invisible-characters | The fix for hidden-banned-wording missed variation selectors and letters that look like a blank. (review) | `6295528` | `test_regressions.Text.test_banned_wording_split_by_variation_selectors_or_blank_letters` |
+| symbols-as-words | Emoji and dashes counted as plain words on line 1. | `886d1b2` | `test_regressions.Cycle2.test_emoji_and_dashes_are_not_plain_words` |
+| bare-domain-length | With `url_weight` set, a link typed without `http://` was counted by its typed length, so a caption could be over the limit and pass. | `886d1b2` | `test_regressions.Cycle2.test_bare_domain_is_weighted_as_a_link` |
+| markdown-marks | Markdown marks inside a banned phrase (`click the **link**`) hid it. | `886d1b2` | `test_regressions.Cycle2.test_markdown_marks_do_not_hide_banned_wording` |
+| domain-like-hashtags | The fix for bare-domain-length removed `#open.ai` as a link, so such hashtags were no longer counted. (review) | `d573ba2` | `test_regressions.Cycle2Review.test_domain_like_hashtags_cannot_slip_past_the_hashtag_rules` |
+| free-standing-mark | The fix for markdown-marks missed a mark that stands alone (`click the * link`). (review) | `d573ba2` | `test_regressions.Cycle2Review.test_a_free_standing_markdown_mark_does_not_hide_banned_wording` |
+| keycaps-as-words | The fix for symbols-as-words missed keycap emoji and signs such as the trade mark sign. (review) | `d573ba2` | `test_regressions.Cycle2Review.test_keycaps_and_letter_like_emoji_are_not_plain_words` |
+
+Check it yourself:
+
+```
+python tools/revert_check.py             # undo each fix in a temporary copy
+python tools/revert_check.py --history   # use the file from git before and at each fix commit
+```
+
+For every row the named test has to fail without the fix, with the expected message, and pass with it. The test suite runs the first command; CI also runs the second. The passages that are undone are in `tests/defects.json`.
+
+What this does not show: that the list is complete, that a defect cannot come back in a form the test does not cover, or that there are no others.

@@ -65,7 +65,21 @@ GATE FAIL 9a45c472254c
 ... - no APPROVE for x caption sha ... (re-review after any edit)
 ```
 
-Tests: `python -m unittest discover -s tests` (35 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12).
+## Example: a publisher that obeys the gate
+
+`examples/dry_run_publisher.py` runs the gate and writes the caption into a local folder only if the gate exited with 0 and printed `GATE PASS` for exactly this text. It contacts no platform.
+
+```console
+$ python examples/dry_run_publisher.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt --outbox outbox
+PUBLISHED (dry run): 1 file in outbox
+$ python examples/dry_run_publisher.py --rules examples/rules.example.json --platform x --caption examples/caption_fail.txt --outbox outbox
+NOT PUBLISHED: the gate ended with exit code 1
+...
+```
+
+`tests/test_dry_run_publisher.py` checks that the folder stays empty when a rule fails, the approval is missing or for other text, the rules file is broken, the receipt cannot be written, or the gate crashes, is killed, hangs, cannot be started or prints something else. It handles no first comments, and it does not cover what a real platform adds, such as an answer that gets lost.
+
+Tests: `python -m unittest discover -s tests` (54 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
 
 ## Measured results
 

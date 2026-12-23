@@ -90,8 +90,11 @@ class Text(unittest.TestCase):
         self.assertTrue(pg.phrase_in("c++", "Written in C++ today"))
 
     def test_banned_wording_split_by_invisible_or_wide_characters(self):
-        for bad in ("guaranteed\u200b results", "guaran\u00adteed results", "guaranteed\nresults", "guaranteed\u00a0results", "\uff47uaranteed results",
-                    "guaran\ufe0fteed results", "guaran\u034fteed results", "guaran\u3164teed results", "guaran\u2800teed results",
+        for bad in ("guaranteed\u200b results", "guaran\u00adteed results", "guaranteed\nresults", "guaranteed\u00a0results", "\uff47uaranteed results"):
+            self.assertTrue(any("banned" in p for p in pg.check("x", GOOD + " " + bad, RULES)), ascii(bad))
+
+    def test_banned_wording_split_by_variation_selectors_or_blank_letters(self):
+        for bad in ("guaran\ufe0fteed results", "guaran\u034fteed results", "guaran\u3164teed results", "guaran\u2800teed results",
                     "guaran\u180bteed results", "guaranteed\u2800results", "guaranteed\u3164results"):
             self.assertTrue(any("banned" in p for p in pg.check("x", GOOD + " " + bad, RULES)), ascii(bad))
 
@@ -119,6 +122,13 @@ class Cli(unittest.TestCase):
         rc, out = self.run_cli("--receipts", os.path.join(self.d, "missing-folder", "r.jsonl"))
         self.assertNotEqual(rc, 0)
         self.assertNotIn("GATE PASS", out)
+
+    def test_a_misspelt_limit_does_not_let_a_long_caption_pass(self):
+        rules = copy.deepcopy(RULES)
+        rules["platforms"]["x"]["max_char"] = rules["platforms"]["x"].pop("max_chars")
+        rc, out = self.run_cli(caption=self.put("long.txt", GOOD + " word" * 80), rules=self.put("r.json", json.dumps(rules)))
+        self.assertNotIn("GATE PASS", out)
+        self.assertEqual(rc, 2)
 
     def test_inputs_it_cannot_read_exit_2_without_a_traceback(self):
         for kw in ({"caption": os.path.join(self.d, "nope.txt")}, {"rules": self.put("r.json", "{oops")}, {"rules": self.put("l.json", "[]")}):
