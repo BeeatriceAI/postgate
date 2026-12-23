@@ -220,5 +220,45 @@ class Cycle2Review(unittest.TestCase):
             self.assertIn('version = "%s"' % pg.__version__, f.read())
 
 
+def banned(pattern, text):
+    return bool(pg.check("x", text, {"platforms": {"x": {}}, "banned_patterns": [pattern]}))
+
+
+class NoSpacesBetweenWords(unittest.TestCase):
+    """\\b finds no word edge inside a line of Japanese, Chinese, Thai, Lao, Khmer or Burmese."""
+    # a phrase, and a sentence that goes on directly before and after it
+    PHRASES = {"Japanese": ("\u5fc5\u305a\u5132\u304b\u308b", "\u3053\u308c\u306f%s\u3088"),
+               "Chinese": ("\u4fdd\u8bc1\u8d5a\u94b1", "\u6211\u4eec%s\u7684\u65b9\u6cd5"),
+               "Thai": ("\u0e23\u0e31\u0e1a\u0e1b\u0e23\u0e30\u0e01\u0e31\u0e19", "\u0e40\u0e23\u0e32%s\u0e1c\u0e25"),
+               "Lao": ("\u0ea3\u0eb1\u0e9a\u0e9b\u0eb0\u0e81\u0eb1\u0e99", "\u0e9e\u0ea7\u0e81%s\u0e9c\u0ebb\u0e99"),
+               "Khmer": ("\u1792\u17b6\u1793\u17b6", "\u1799\u17be\u1784%s\u179b\u1791\u17d2\u1792\u1795\u179b"),
+               "Burmese": ("\u1021\u102c\u1019\u1001\u1036", "\u1000\u103b\u103d\u1014\u103a%s\u101e\u100a\u103a")}
+
+    def test_a_banned_phrase_is_found_when_more_letters_follow(self):
+        for language, (phrase, sentence) in self.PHRASES.items():
+            for text in (phrase, sentence % phrase, phrase + sentence % "", sentence % "" + phrase):
+                self.assertTrue(banned(r"\b%s\b" % phrase, text), (language, ascii(text)))
+            self.assertFalse(banned(r"\b%s\b" % phrase, sentence % ""), language)
+
+    def test_a_latin_phrase_inside_such_a_line_is_found(self):
+        self.assertTrue(banned(r"\bguaranteed results\b", "\u3053\u308c\u306fGuaranteed Results\u3067\u3059"))
+        self.assertFalse(banned(r"\bai\b", "\u79c1\u306fsaid\u3068\u8a00\u3063\u305f"))
+
+    def test_languages_with_spaces_are_judged_as_before(self):
+        for pattern, text in ((r"\bai\b", "she said it again"), (r"\bcure\b", "a secure site"), (r"\bcura\b", "una locura segura"),
+                              (r"\b\ubcf4\uc7a5\b", "\uc548\ubcf4\uc7a5\uad00"),                 # Korean: a part of another word
+                              (r"\bcaf\b", "un caf\u00e9"), (r"\b\u0434\u043e\u043c\b", "\u0434\u043e\u043c\u0430")):
+            self.assertFalse(banned(pattern, text), ascii(text))
+        self.assertTrue(banned(r"\bai\b", "Local AI."))
+
+    def test_only_a_real_word_edge_is_widened(self):
+        self.assertFalse(banned(r"\\b\u5132", "\u3053\u5132"))                       # a backslash and the letter b
+        self.assertTrue(banned(r"\\b\u5132", "\u3053\\b\u5132"))
+        for harmless in (r"[]\b]\u5132", r"[^\b\]]\u5132", r"\[\b\u5132", r"(?<=\b\u5132)x", r"(?:\b\u5132){2}", r"(a)?\b\u5132\1"):
+            pg.check("x", "\u3053\u5132", {"platforms": {"x": {}}, "banned_patterns": [harmless]})   # no error
+        self.assertTrue(banned(r"\[\b\u5132", "[\u5132"))
+        self.assertFalse(banned(r"[\b]\u5132", "\u3053\u5132"))                       # a backspace character
+
+
 if __name__ == "__main__":
     unittest.main()
