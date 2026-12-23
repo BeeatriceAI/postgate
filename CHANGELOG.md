@@ -6,7 +6,7 @@
 - Fixed: markdown marks inside a banned phrase (`click the **link**`) got through. A banned pattern now also matches text with `* _ ~` and backticks removed.
 - Changed: the version is `0.3.0.dev0`, so a receipt from these rules cannot be read as one from 0.2.0.
 - Added: receipt rows carry `utc`, `rules_sha` and `version`. A reader that rejects unknown keys must allow these three.
-- Changed: SECURITY.md no longer points to a report button that is not switched on.
+- Changed: private vulnerability reporting is switched on for this repository, and SECURITY.md links to the report form.
 - Fixed: the commit e-mail check in CI looked only at tags for a pull request, because there is no local branch; it now checks HEAD too.
 - Added: DEFECTS.md, and `tools/revert_check.py`, which undoes each listed fix and checks that its regression test then fails.
 - Added: `examples/dry_run_publisher.py`, a publisher that writes to a local folder only after a clear pass, with tests.
