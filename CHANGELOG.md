@@ -10,6 +10,8 @@
 - Fixed: the commit e-mail check in CI looked only at tags for a pull request, because there is no local branch; it now checks HEAD too.
 - Added: DEFECTS.md, and `tools/revert_check.py`, which undoes each listed fix and checks that its regression test then fails.
 - Added: `examples/dry_run_publisher.py`, a publisher that writes to a local folder only after a clear pass, with tests.
+- Fixed: on Linux the pre-push hook never ran after the `cp` in the README, because the file was not marked as executable; git ignored it and pushed. If you installed it before, copy it again.
+- Changed: the hook refuses the push when it finds no Python. Before, it said so and let the push through. `git push --no-verify` skips the hook.
 
 ## 0.2.0 - 2026-12-22 (first tagged release)
 Every item under "Fixed" could let through a caption that should have been stopped.

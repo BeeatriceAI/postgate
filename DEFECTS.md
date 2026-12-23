@@ -1,6 +1,6 @@
 # Defects found and fixed
 
-Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
+Real defects of this repository, each with the commit that fixed it and the test that watches for it. The first commit is from 2026-12-04. All of these were found in our own reviews and testing and fixed on 2026-12-22 or 23; none came from a user report. Rows marked "review" are gaps that a second review found in an earlier fix before that fix was merged; the gap itself can be older than that fix.
 
 | Id | What went wrong | Fix commit | Regression test |
 |---|---|---|---|
@@ -22,6 +22,9 @@ Real defects of this repository, each with the commit that fixed it and the test
 | free-standing-mark | The fix for markdown-marks missed a mark that stands alone (`click the * link`). (review) | `d573ba2` | `test_regressions.Cycle2Review.test_a_free_standing_markdown_mark_does_not_hide_banned_wording` |
 | keycaps-as-words | The fix for symbols-as-words missed keycap emoji and signs such as the trade mark sign. (review) | `d573ba2` | `test_regressions.Cycle2Review.test_keycaps_and_letter_like_emoji_are_not_plain_words` |
 | guard-skips-pull-requests | The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked. | `930898f` | `test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked` |
+| hook-skips-without-python | The pre-push hook let a push through without any check when it found no Python. | `148904e` | `test_commit_email_check.RealPush.test_the_hook_stops_the_push_if_it_finds_no_python` |
+
+One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 
 Check it yourself:
 
