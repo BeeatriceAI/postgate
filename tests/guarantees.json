@@ -86,8 +86,7 @@
      "_need(True, \"unknown setting"
     ]
    }
-  ],
-  "fails_at": "with self.assertRaises(pg.ConfigError):"
+  ]
  },
  {
   "id": "cannot-check-exit-2",
