@@ -28,6 +28,7 @@ Real defects of this repository, each with the commit that fixed it and the test
 | hook-bad-object | If somebody else had pushed first, the hook stopped with `bad object` instead of git's own advice to fetch. | `c98c1c9` | `test_commit_email_check.RealPush.test_if_somebody_else_pushed_first_git_says_so` |
 | hook-skips-the-tagger | The hook let an annotated tag through whose tagger address is not a noreply address; only the check in CI looked at taggers. | `c98c1c9` | `test_commit_email_check.RealPush.test_the_hook_checks_the_tagger_of_a_pushed_tag` |
 | no-word-edge-without-spaces | A banned pattern with `\b` missed a phrase inside a line of Japanese, Chinese, Thai, Lao, Khmer or Burmese, because these are written without spaces. | `509d7db` | `test_regressions.NoSpacesBetweenWords.test_a_banned_phrase_is_found_when_more_letters_follow` |
+| empty-option-skips-check | An empty `--approvals` (a shell variable that was not set) let a caption pass without any approval; an empty `--first-comment` or `--receipts` skipped the comment or the receipt. | `b7905b7` | `test_regressions.Cli.test_an_empty_option_value_does_not_switch_a_check_off` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 
