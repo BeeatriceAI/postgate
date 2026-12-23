@@ -171,6 +171,29 @@ def approval_problems(platform: str, caption: str, approvals: list[dict] | None,
     return ["no APPROVE for %s (re-review after any edit)" % what]
 
 
+# Scripts written without spaces between words: Thai, Lao, Burmese, Khmer, Japanese, Chinese. There \b
+# finds no edge between two letters, so a banned \bphrase\b was only seen next to punctuation.
+_UNSPACED = ("[\u0e00-\u0eff\u1000-\u109f\ua9e0-\ua9ff\uaa60-\uaa7f\u1780-\u17ff\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff"
+             "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff]")
+_EDGE = r"(?:\b|(?<=%s)|(?=%s))" % (_UNSPACED, _UNSPACED)
+
+
+def widened(pattern: str) -> str:
+    """The pattern, with \\b also true next to a letter of those scripts. In a text without such letters
+    it finds the same as before. "\\\\b" and "[\\b]" are no word edges and stay."""
+    out, in_class, start = [], False, 0
+    for m in re.finditer(r"\\.|.", pattern, re.S):
+        t = m.group()
+        if in_class:
+            in_class = t != "]" or m.start() == start          # "[]" and "[^]": the first bracket is a letter
+        elif t == "[":
+            in_class, start = True, m.end() + pattern.startswith("^", m.end())
+        elif t == r"\b":
+            t = _EDGE
+        out.append(t)
+    return "".join(out)
+
+
 def check(platform: str, caption: str, rules: dict, first_comment: str = "",
           approvals: list[dict] | None = None, require_approval: bool = False) -> list[str]:
     validate_rules(rules)
@@ -199,7 +222,7 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
     seen = [body, plain(body), plain(body, blank="")]
     seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
     for pat in rules.get("banned_patterns", []):
-        if any(re.search(pat, t, re.I) for t in seen):
+        if any(re.search(form, t, re.I) for form in (pat, widened(pat)) for t in seen):
             problems.append("banned wording: %s" % pat)
     kws = rules.get("keywords", {}).get(p, [])
     need_kw = r.get("min_keywords", 0)
