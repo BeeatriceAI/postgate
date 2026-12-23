@@ -79,7 +79,7 @@ NOT PUBLISHED: the gate ended with exit code 1
 
 `tests/test_dry_run_publisher.py` checks that the folder stays empty when a rule fails, the approval is missing or for other text, the rules file is broken, the receipt cannot be written, or the gate crashes, is killed, hangs, cannot be started or prints something else. It handles no first comments, and it does not cover what a real platform adds, such as an answer that gets lost.
 
-Tests: `python -m unittest discover -s tests` (69 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
+Tests: `python -m unittest discover -s tests` (73 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails.
 
 ## Measured results
 
@@ -117,4 +117,4 @@ If this saved you time, please consider giving the repository a star.
 
 ## Commit-email guard
 
-`tools/commit_email_check.py` (standard library only) fails CI if a commit author, committer or tagger email is not a GitHub noreply address; the few exceptions are listed in `.commit-email-allow`. Local guard: `cp tools/hooks/pre-push .git/hooks/pre-push`.
+`tools/commit_email_check.py` (standard library only) fails CI if a commit author, committer or tagger email is not a GitHub noreply address; the few exceptions are listed in `.commit-email-allow`. Local guard, which refuses the push before anything is sent: `cp tools/hooks/pre-push .git/hooks/pre-push`. It needs Python; without it the push is refused too. `tests/test_commit_email_check.py` makes real pushes through the hook to a temporary folder (run on Linux and Windows, not on macOS).
