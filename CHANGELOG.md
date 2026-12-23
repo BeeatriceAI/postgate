@@ -14,8 +14,11 @@
 - Changed: the hook refuses the push when it finds no Python. Before, it said so and let the push through. `git push --no-verify` skips the hook.
 - Fixed: a banned pattern with `\b` missed a phrase inside a line of Japanese, Chinese, Thai, Lao, Khmer or Burmese. It is found now, also inside a longer word, so a caption that passed can fail. Texts without letters of these scripts are judged as before.
 - Fixed: the pre-push hook refused every push if `python3` was only a placeholder that prints a hint, as Windows can have. It now takes the first of `python3` and `python` that really runs Python code. Copy the hook again to get this.
-- Fixed: if somebody else had pushed first, the hook stopped with `bad object`. It now checks the whole history, and git then says to fetch.
+- Fixed: if somebody else had pushed first, the hook stopped with `bad object`. It now checks the whole history, and, without `--force`, git then says to fetch.
 - Fixed: the hook did not look at the tagger address of an annotated tag that is pushed, only at commits. A tag with another address is refused now. Pull to get this: the installed hook uses the check in your current branch, so an older branch still has the old one. Tags that you pushed before were not checked by the hook; run `python tools/commit_email_check.py .` to check every tag in your clone.
+- Added: the README shows how to let one longer word pass a `\b` pattern in scripts without spaces.
+- Changed: for a tag with a disallowed address, `commit_email_check` says to make the tag again. Before, it said to rewrite commits.
+- Added: two limits of the commit e-mail check are now written down (`mergetag`, `--force`).
 
 ## 0.2.0 - 2026-12-22 (first tagged release)
 Every item under "Fixed" could let through a caption that should have been stopped.
