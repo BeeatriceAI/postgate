@@ -1,0 +1,380 @@
+[
+ {
+  "id": "first-comment-not-covered",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "An approval covered only the caption, so the first comment could be changed after the review.",
+  "test": "test_regressions.Approval.test_first_comment_edit_voids_the_approval",
+  "fails_with": "[] is not true",
+  "fails_at": "self.gate(rows, \"Buy this now.\")",
+  "undo": [
+   {
+    "fixed": [
+     "        got = (a.get(\"caption_sha\"), a.get(\"first_comment_sha\"))"
+    ],
+    "before": [
+     "        got = (a.get(\"caption_sha\"), want_fc)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "early-approve-wins",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "An early `APPROVE` won over a later `REJECT` of the same text.",
+  "test": "test_regressions.Approval.test_later_reject_beats_an_earlier_approve",
+  "fails_with": "[] is not true",
+  "fails_at": "self.gate([approve(GOOD), approve(GOOD, verdict=\"REJECT\")])",
+  "undo": [
+   {
+    "fixed": [
+     "            verdict = str(a.get(\"verdict\", \"\")).upper()",
+     ""
+    ],
+    "before": [
+     "            verdict = str(a.get(\"verdict\", \"\")).upper()",
+     "            if verdict == \"APPROVE\":",
+     "                return []",
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "misspelt-setting",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "A misspelt setting in the rules file was ignored, so that rule never ran.",
+  "test": "test_regressions.Cli.test_a_misspelt_limit_does_not_let_a_long_caption_pass",
+  "fails_with": "'GATE PASS' unexpectedly found",
+  "undo": [
+   {
+    "fixed": [
+     "        _need(not bad, \"unknown setting in %s: %s\" % (where, \", \".join(bad)))",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lost-receipt",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "A receipt that was asked for and could not be written was ignored, and the gate passed.",
+  "test": "test_regressions.Cli.test_receipt_that_cannot_be_written_fails_the_gate",
+  "fails_with": "0 == 0",
+  "fails_at": "self.assertNotEqual(rc, 0)",
+  "undo": [
+   {
+    "fixed": [
+     "        with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:",
+     "            f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")"
+    ],
+    "before": [
+     "        try:",
+     "            with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:",
+     "                f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")",
+     "        except OSError:",
+     "            pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "hidden-banned-wording",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "A banned phrase with a zero-width character, a line break or a full-width letter inside it passed.",
+  "test": "test_regressions.Text.test_banned_wording_split_by_invisible_or_wide_characters",
+  "fails_with": "False is not true",
+  "fails_at": "self.assertTrue(any(\"banned\" in p for p in pg.check(\"x\", GOOD + \" \" + bad, RULES)), ascii(bad))",
+  "undo": [
+   {
+    "fixed": [
+     "    seen = [body, plain(body), plain(body, blank=\"\")]"
+    ],
+    "before": [
+     "    seen = [body]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "uncounted-hashtags",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "Hashtags with accents, in other scripts or one letter long were not counted.",
+  "test": "test_regressions.Text.test_non_ascii_and_one_letter_hashtags_count",
+  "fails_with": "!= ['caf",
+  "undo": [
+   {
+    "fixed": [
+     "TAG_RE = re.compile(r\"(?<![\\w&])[#\\uff03](\\w*[^\\W\\d]\\w*)\")"
+    ],
+    "before": [
+     "TAG_RE = re.compile(r\"(?<![\\w&])#([A-Za-z0-9_]{2,})\")"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "link-fragment-as-hashtag",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "`#install` inside a link was counted as a hashtag.",
+  "test": "test_regressions.Text.test_numbers_and_link_fragments_are_not_hashtags",
+  "fails_with": "['install'] != []",
+  "undo": [
+   {
+    "fixed": [
+     "TAG_RE.findall(URL_RE.sub(\" \", text))"
+    ],
+    "before": [
+     "TAG_RE.findall(text)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "keyword-inside-a-word",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "A keyword matched inside another word (\"ai\" in \"said\").",
+  "test": "test_regressions.Text.test_keyword_must_be_a_whole_word",
+  "fails_with": "True is not false",
+  "fails_at": "pg.phrase_in(\"ai\", \"she said it again\")",
+  "undo": [
+   {
+    "fixed": [
+     "    if re.search(r\"(?<!\\w)\" + re.escape(phrase) + r\"(?!\\w)\", text):"
+    ],
+    "before": [
+     "    if phrase in text:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "byte-order-mark",
+  "fixed": "2026-12-22",
+  "commit": "2d89622",
+  "file": "postgate.py",
+  "what": "A byte order mark, as some Windows editors add, counted as text and changed the approval sha.",
+  "test": "test_regressions.Cli.test_windows_byte_order_mark_does_not_change_the_result",
+  "fails_with": "caption sha",
+  "fails_at": "self.put(\"bom.txt\", GOOD, \"utf-8-sig\")",
+  "undo": [
+   {
+    "fixed": [
+     "read_text(encoding=\"utf-8-sig\")"
+    ],
+    "before": [
+     "read_text(encoding=\"utf-8\")"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "short-approval-sha",
+  "fixed": "2026-12-22",
+  "commit": "6295528",
+  "file": "postgate.py",
+  "what": "Approvals used 12 characters of the sha256; two different captions with the same short id could share one approval.",
+  "test": "test_regressions.Approval.test_two_captions_with_the_same_short_id_do_not_share_an_approval",
+  "fails_with": "[] is not true",
+  "fails_at": "pg.approval_problems(\"x\", b, [approve(a)])",
+  "undo": [
+   {
+    "fixed": [
+     "    return hashlib.sha256(caption.strip().encode(\"utf-8\")).hexdigest()"
+    ],
+    "before": [
+     "    return hashlib.sha256(caption.strip().encode(\"utf-8\")).hexdigest()[:12]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "more-invisible-characters",
+  "fixed": "2026-12-22",
+  "commit": "6295528",
+  "file": "postgate.py",
+  "what": "The fix for hidden-banned-wording missed variation selectors and letters that look like a blank.",
+  "test": "test_regressions.Text.test_banned_wording_split_by_variation_selectors_or_blank_letters",
+  "fails_with": "False is not true",
+  "fails_at": "self.assertTrue(any(\"banned\" in p for p in pg.check(\"x\", GOOD + \" \" + bad, RULES)), ascii(bad))",
+  "undo": [
+   {
+    "fixed": [
+     "    text = _BLANK.sub(blank, _INVISIBLE.sub(\"\", unicodedata.normalize(\"NFKC\", text)))"
+    ],
+    "before": [
+     "    text = unicodedata.normalize(\"NFKC\", text)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "symbols-as-words",
+  "fixed": "2026-12-22",
+  "commit": "886d1b2",
+  "file": "postgate.py",
+  "what": "Emoji and dashes counted as plain words on line 1.",
+  "test": "test_regressions.Cycle2.test_emoji_and_dashes_are_not_plain_words",
+  "fails_with": "False is not true",
+  "fails_at": "any(\"line 1\" in p for p in found)",
+  "undo": [
+   {
+    "fixed": [
+     "len(plain_words(first_line))"
+    ],
+    "before": [
+     "len(re.sub(r\"#\\w+\", \"\", first_line).split())"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bare-domain-length",
+  "fixed": "2026-12-22",
+  "commit": "886d1b2",
+  "file": "postgate.py",
+  "what": "With `url_weight` set, a link typed without `http://` was counted by its typed length, so a caption could be over the limit and pass.",
+  "test": "test_regressions.Cycle2.test_bare_domain_is_weighted_as_a_link",
+  "fails_with": "[] is not true : a.co",
+  "fails_at": "pg.check(\"x\", \"read the new post at %s now\" % link, rules)",
+  "undo": [
+   {
+    "fixed": [
+     "len(LINK_RE.sub(\"\", text)) + url_weight * len(LINK_RE.findall(text))"
+    ],
+    "before": [
+     "len(URL_RE.sub(\"\", text)) + url_weight * len(URL_RE.findall(text))"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "markdown-marks",
+  "fixed": "2026-12-22",
+  "commit": "886d1b2",
+  "file": "postgate.py",
+  "what": "Markdown marks inside a banned phrase (`click the **link**`) hid it.",
+  "test": "test_regressions.Cycle2.test_markdown_marks_do_not_hide_banned_wording",
+  "fails_with": "False is not true",
+  "fails_at": "any(\"banned\" in p for p in found)",
+  "undo": [
+   {
+    "fixed": [
+     "    seen += [\" \".join(re.sub(r\"[*_`~]\", \"\", t).split()) for t in seen[1:]]    # markdown marks",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "domain-like-hashtags",
+  "fixed": "2026-12-22",
+  "commit": "d573ba2",
+  "file": "postgate.py",
+  "what": "The fix for bare-domain-length removed `#open.ai` as a link, so such hashtags were no longer counted.",
+  "test": "test_regressions.Cycle2Review.test_domain_like_hashtags_cannot_slip_past_the_hashtag_rules",
+  "fails_with": "not found in",
+  "fails_at": "self.assertIn(\"x: 5 hashtags, need 0-2\"",
+  "undo": [
+   {
+    "fixed": [
+     "TAG_RE.findall(URL_RE.sub(\" \", text))"
+    ],
+    "before": [
+     "TAG_RE.findall(LINK_RE.sub(\" \", text))"
+    ]
+   },
+   {
+    "fixed": [
+     "(?<![\\w@./#\\uff03-])"
+    ],
+    "before": [
+     "(?<![\\w@./-])"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "free-standing-mark",
+  "fixed": "2026-12-22",
+  "commit": "d573ba2",
+  "file": "postgate.py",
+  "what": "The fix for markdown-marks missed a mark that stands alone (`click the * link`).",
+  "test": "test_regressions.Cycle2Review.test_a_free_standing_markdown_mark_does_not_hide_banned_wording",
+  "fails_with": "False is not true",
+  "fails_at": "any(\"banned\" in p for p in found)",
+  "undo": [
+   {
+    "fixed": [
+     "[\" \".join(re.sub(r\"[*_`~]\", \"\", t).split()) for t in seen[1:]]"
+    ],
+    "before": [
+     "[re.sub(r\"[*_`~]\", \"\", t) for t in seen[1:]]"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "keycaps-as-words",
+  "fixed": "2026-12-22",
+  "commit": "d573ba2",
+  "file": "postgate.py",
+  "what": "The fix for symbols-as-words missed keycap emoji and signs such as the trade mark sign.",
+  "test": "test_regressions.Cycle2Review.test_keycaps_and_letter_like_emoji_are_not_plain_words",
+  "fails_with": "False is not true",
+  "fails_at": "any(\"line 1\" in p for p in found)",
+  "undo": [
+   {
+    "fixed": [
+     "    line = re.sub(\"[0-9#*]\\u20e3\", \"\", _INVISIBLE.sub(\"\", line))",
+     "    line = \"\".join(c for c in line if c != \"\\u2139\" and unicodedata.category(c) != \"So\")",
+     ""
+    ],
+    "before": [
+     ""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "guard-skips-pull-requests",
+  "fixed": "2026-12-22",
+  "commit": "930898f",
+  "file": "tools/commit_email_check.py",
+  "what": "The commit e-mail check in CI passed a pull request without looking at its commits: there is no local branch there, and only branches and tags were checked.",
+  "test": "test_commit_email_check.Guard.test_a_commit_that_is_on_no_local_branch_is_checked",
+  "fails_with": "0 != 1",
+  "fails_at": "self.assertEqual(self.check()[0], 1)",
+  "undo": [
+   {
+    "fixed": [
+     "    revs = revs or [\"HEAD\", \"--branches\", \"--tags\"]"
+    ],
+    "before": [
+     "    revs = revs or [\"--branches\", \"--tags\"]"
+    ]
+   }
+  ]
+ }
+]
