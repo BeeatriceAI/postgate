@@ -528,10 +528,10 @@
   "undo": [
    {
     "fixed": [
-     "start = \"\\n\" if _cut_off(ns.receipts) else \"\""
+     "if _cut_off(ns.receipts):"
     ],
     "before": [
-     "start = \"\""
+     "if False:"
     ]
    }
   ]

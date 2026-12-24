@@ -286,9 +286,11 @@ def _run(argv) -> int:
                "rules_sha": hashlib.sha256(rules_bytes).hexdigest(), "version": __version__}
         if fc.strip():
             row["first_comment_sha"] = caption_sha(fc)
-        start = "\n" if _cut_off(ns.receipts) else ""       # else this receipt is lost in that line
+        if _cut_off(ns.receipts):                            # else this receipt is lost in that line
+            with pathlib.Path(ns.receipts).open("a", encoding="utf-8") as end:
+                end.write("\n")
         with open(ns.receipts, "a", encoding="utf-8") as f:
-            f.write(start + json.dumps(dict(row, **{"pass": not probs, "problems": probs})) + "\n")
+            f.write(json.dumps(dict(row, **{"pass": not probs, "problems": probs})) + "\n")
     if probs:
         print("GATE FAIL " + rid)
         for x in probs:
