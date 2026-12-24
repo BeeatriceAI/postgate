@@ -90,7 +90,7 @@
  },
  {
   "id": "cannot-check-exit-2",
-  "guarantee": "An input that cannot be read ends with exit 2, not with a pass.",
+  "guarantee": "A caption or rules file that cannot be read, or an approval row that is not a JSON object, ends with exit 2, not with a pass. A missing approvals file counts as no approval (exit 1).",
   "file": "postgate.py",
   "test": "test_regressions.Cli.test_inputs_it_cannot_read_exit_2_without_a_traceback",
   "fails_with": "0 != 2",

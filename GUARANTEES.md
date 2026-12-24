@@ -11,7 +11,7 @@ Check it yourself: `python -m unittest discover -s tests -p test_guarantees.py`.
 | approval-binds-the-text | An approval counts only for the exact caption it names. | `test_postgate.T.test_approval_bound_to_caption` |
 | later-verdict-wins | A later verdict for the same text replaces an earlier one. | `test_regressions.Approval.test_later_reject_beats_an_earlier_approve` |
 | unknown-setting | A misspelt setting in the rules file is an error; it is not ignored. | `test_regressions.Rules.test_misspelt_rule_is_refused_not_ignored` |
-| cannot-check-exit-2 | An input that cannot be read ends with exit 2, not with a pass. | `test_regressions.Cli.test_inputs_it_cannot_read_exit_2_without_a_traceback` |
+| cannot-check-exit-2 | A caption or rules file that cannot be read, or an approval row that is not a JSON object, ends with exit 2, not with a pass. A missing approvals file counts as no approval (exit 1). | `test_regressions.Cli.test_inputs_it_cannot_read_exit_2_without_a_traceback` |
 | lost-receipt | A receipt that was asked for and cannot be written is not a pass. | `test_regressions.Cli.test_receipt_that_cannot_be_written_fails_the_gate` |
 | empty-option | An empty `--approvals`, `--first-comment` or `--receipts` is an error; the check is not skipped. | `test_regressions.Cli.test_an_empty_option_value_does_not_switch_a_check_off` |
 
