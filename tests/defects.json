@@ -515,5 +515,25 @@
     ]
    }
   ]
+ },
+ {
+  "id": "torn-receipt-line",
+  "fixed": "2026-12-24",
+  "commit": "e80f7e3",
+  "file": "postgate.py",
+  "what": "After a cut-off receipt line, the next receipt was appended to that line and could not be read.",
+  "test": "test_regressions.Cli.test_a_cut_off_receipt_line_does_not_take_the_next_receipt_with_it",
+  "fails_with": "Lists differ",
+  "fails_at": "self.assertEqual(lines[:2]",
+  "undo": [
+   {
+    "fixed": [
+     "start = \"\\n\" if _cut_off(ns.receipts) else \"\""
+    ],
+    "before": [
+     "start = \"\""
+    ]
+   }
+  ]
  }
 ]
