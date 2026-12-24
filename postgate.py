@@ -239,6 +239,16 @@ def _text(path: str) -> str:
     return pathlib.Path(path).read_text(encoding="utf-8-sig")     # Windows editors may add a byte order mark
 
 
+def _cut_off(path: str) -> bool:
+    """True if the file ends inside a line: a run was stopped while writing its receipt."""
+    p = pathlib.Path(path)
+    if not p.is_file() or not p.stat().st_size:          # a new file, or a device or pipe
+        return False
+    with p.open("rb") as f:
+        f.seek(-1, 2)
+        return f.read(1) != b"\n"
+
+
 def main(argv=None) -> int:
     try:
         return _run(argv)
@@ -276,6 +286,9 @@ def _run(argv) -> int:
                "rules_sha": hashlib.sha256(rules_bytes).hexdigest(), "version": __version__}
         if fc.strip():
             row["first_comment_sha"] = caption_sha(fc)
+        if _cut_off(ns.receipts):                            # else this receipt is lost in that line
+            with pathlib.Path(ns.receipts).open("a", encoding="utf-8") as end:
+                end.write("\n")
         with open(ns.receipts, "a", encoding="utf-8") as f:
             f.write(json.dumps(dict(row, **{"pass": not probs, "problems": probs})) + "\n")
     if probs:

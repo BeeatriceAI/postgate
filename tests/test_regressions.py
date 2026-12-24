@@ -123,6 +123,15 @@ class Cli(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertNotIn("GATE PASS", out)
 
+    def test_a_cut_off_receipt_line_does_not_take_the_next_receipt_with_it(self):
+        r = self.put("r.jsonl", '{"id": "whole"}\n{"id": "cut o')      # a run that was stopped while writing
+        self.assertEqual(self.run_cli("--receipts", r)[0], 0)
+        self.assertEqual(self.run_cli("--receipts", r)[0], 0)
+        with open(r, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        self.assertEqual(lines[:2], ['{"id": "whole"}', '{"id": "cut o'])      # nothing is rewritten
+        self.assertEqual([json.loads(x)["pass"] for x in lines[2:]], [True, True])
+
     def test_a_misspelt_limit_does_not_let_a_long_caption_pass(self):
         rules = copy.deepcopy(RULES)
         rules["platforms"]["x"]["max_char"] = rules["platforms"]["x"].pop("max_chars")
