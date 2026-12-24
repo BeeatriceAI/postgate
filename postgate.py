@@ -257,6 +257,9 @@ def _run(argv) -> int:
     ap.add_argument("--version", action="version", version="postgate " + __version__)
     ap.add_argument("--receipts", help="append a receipt row to this JSONL file")
     ns = ap.parse_args(argv)
+    # an unset shell variable arrives as "": refuse it, or the check it names would be skipped
+    for flag, value in (("--first-comment", ns.first_comment), ("--approvals", ns.approvals), ("--receipts", ns.receipts)):
+        _need(value is None or value.strip(), "%s was given an empty value" % flag)
     rules_bytes = pathlib.Path(ns.rules).read_bytes()     # read once: the hash is of what was applied
     rules = json.loads(rules_bytes.decode("utf-8-sig"))
     cap = _text(ns.caption)

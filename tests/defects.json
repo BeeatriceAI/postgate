@@ -495,5 +495,25 @@
     ]
    }
   ]
+ },
+ {
+  "id": "empty-option-skips-check",
+  "fixed": "2026-12-23",
+  "commit": "b7905b7",
+  "file": "postgate.py",
+  "what": "An empty `--approvals` (a shell variable that was not set) let a caption pass without any approval; an empty `--first-comment` or `--receipts` skipped the comment or the receipt.",
+  "test": "test_regressions.Cli.test_an_empty_option_value_does_not_switch_a_check_off",
+  "fails_with": "1 != 2",
+  "fails_at": "self.assertEqual(rc, 2, out)",
+  "undo": [
+   {
+    "fixed": [
+     "_need(value is None or value.strip()"
+    ],
+    "before": [
+     "_need(True"
+    ]
+   }
+  ]
  }
 ]

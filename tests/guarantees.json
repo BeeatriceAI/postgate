@@ -1,0 +1,145 @@
+[
+ {
+  "id": "too-long",
+  "guarantee": "A caption over the platform limit is refused.",
+  "file": "postgate.py",
+  "test": "test_postgate.T.test_too_long",
+  "fails_with": "False is not true",
+  "undo": [
+   {
+    "fixed": [
+     "if \"max_chars\" in r and n > r[\"max_chars\"]:"
+    ],
+    "before": [
+     "if False:"
+    ]
+   }
+  ],
+  "fails_at": "self.assertTrue(any(\"limit\" in p"
+ },
+ {
+  "id": "banned-wording",
+  "guarantee": "A banned pattern found in the text refuses it.",
+  "file": "postgate.py",
+  "test": "test_postgate.T.test_banned",
+  "fails_with": "False is not true",
+  "undo": [
+   {
+    "fixed": [
+     "problems.append(\"banned wording: %s\" % pat)"
+    ],
+    "before": [
+     "pass"
+    ]
+   }
+  ],
+  "fails_at": "self.assertTrue(any(\"banned\" in x"
+ },
+ {
+  "id": "approval-binds-the-text",
+  "guarantee": "An approval counts only for the exact caption it names.",
+  "file": "postgate.py",
+  "test": "test_postgate.T.test_approval_bound_to_caption",
+  "fails_with": "[] is not true",
+  "undo": [
+   {
+    "fixed": [
+     "        if got == (want, want_fc):"
+    ],
+    "before": [
+     "        if True:"
+    ]
+   }
+  ],
+  "fails_at": "self.assertTrue(pg.check(\"x\", GOOD + \"!\""
+ },
+ {
+  "id": "later-verdict-wins",
+  "guarantee": "A later verdict for the same text replaces an earlier one.",
+  "file": "postgate.py",
+  "test": "test_regressions.Approval.test_later_reject_beats_an_earlier_approve",
+  "fails_with": "Lists differ",
+  "undo": [
+   {
+    "fixed": [
+     "        if got == (want, want_fc):"
+    ],
+    "before": [
+     "        if verdict is None and got == (want, want_fc):"
+    ]
+   }
+  ],
+  "fails_at": "self.assertEqual(self.gate([approve(GOOD, verdict=\"REJECT\"), approve(GOOD)]), [])"
+ },
+ {
+  "id": "unknown-setting",
+  "guarantee": "A misspelt setting in the rules file is an error; it is not ignored.",
+  "file": "postgate.py",
+  "test": "test_regressions.Rules.test_misspelt_rule_is_refused_not_ignored",
+  "fails_with": "ConfigError not raised",
+  "undo": [
+   {
+    "fixed": [
+     "_need(not bad, \"unknown setting"
+    ],
+    "before": [
+     "_need(True, \"unknown setting"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cannot-check-exit-2",
+  "guarantee": "A caption or rules file that cannot be read, or an approval row that is not a JSON object, ends with exit 2, not with a pass. A missing approvals file counts as no approval (exit 1).",
+  "file": "postgate.py",
+  "test": "test_regressions.Cli.test_inputs_it_cannot_read_exit_2_without_a_traceback",
+  "fails_with": "0 != 2",
+  "undo": [
+   {
+    "fixed": [
+     "        return 2\n\n\ndef _run"
+    ],
+    "before": [
+     "        return 0\n\n\ndef _run"
+    ]
+   }
+  ],
+  "fails_at": "self.assertEqual(rc, 2, out)"
+ },
+ {
+  "id": "lost-receipt",
+  "guarantee": "A receipt that was asked for and cannot be written is not a pass.",
+  "file": "postgate.py",
+  "test": "test_regressions.Cli.test_receipt_that_cannot_be_written_fails_the_gate",
+  "fails_with": "0 == 0",
+  "undo": [
+   {
+    "fixed": [
+     "        with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:\n            f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")"
+    ],
+    "before": [
+     "        try:\n            with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:\n                f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")\n        except OSError:\n            pass"
+    ]
+   }
+  ],
+  "fails_at": "self.assertNotEqual(rc, 0)"
+ },
+ {
+  "id": "empty-option",
+  "guarantee": "An empty `--approvals`, `--first-comment` or `--receipts` is an error; the check is not skipped.",
+  "file": "postgate.py",
+  "test": "test_regressions.Cli.test_an_empty_option_value_does_not_switch_a_check_off",
+  "fails_with": "1 != 2",
+  "undo": [
+   {
+    "fixed": [
+     "_need(value is None or value.strip()"
+    ],
+    "before": [
+     "_need(True"
+    ]
+   }
+  ],
+  "fails_at": "self.assertEqual(rc, 2, out)"
+ }
+]

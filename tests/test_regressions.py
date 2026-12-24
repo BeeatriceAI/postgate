@@ -137,6 +137,18 @@ class Cli(unittest.TestCase):
             self.assertIn("GATE ERROR", out)
         rc, out = self.run_cli("--approvals", self.put("a.jsonl", '"just a string"\n'))
         self.assertEqual(rc, 2, out)
+        rc, out = self.run_cli("--approvals", os.path.join(self.d, "no-such.jsonl"))
+        self.assertEqual(rc, 1, out)                # no file is no approval: refused, though not an error
+
+    def test_an_empty_option_value_does_not_switch_a_check_off(self):
+        """`--approvals "$FILE"` with FILE unset gives the gate an empty value."""
+        for flag in ("--receipts", "--first-comment", "--approvals"):     # the history check reads the last
+            for value in ("", "  "):
+                with self.subTest(flag=flag, value=value):
+                    rc, out = self.run_cli(flag, value)
+                    self.assertNotIn("GATE PASS", out)
+                    self.assertEqual(rc, 2, out)
+                    self.assertIn(flag + " was given an empty value", out)
 
     def test_windows_byte_order_mark_does_not_change_the_result(self):
         self.assertEqual(self.run_cli(caption=self.put("bom.txt", GOOD, "utf-8-sig"))[1], self.run_cli()[1])

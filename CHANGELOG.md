@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased (0.3.0.dev0)
+- **Fixed, may need action:** an empty `--approvals` (for example from a shell variable that was not set) let a caption pass without any approval. An empty `--approvals`, `--first-comment` or `--receipts` now ends with exit 2. A script that passed an empty value on purpose must leave the option out.
+- Added: GUARANTEES.md, a table of what the gate promises and the test for each promise, checked by `tests/test_guarantees.py`.
 - Fixed: emoji, dashes and other symbols counted as plain words on line 1. A caption that passed only because of them now fails.
 - Fixed: a bare domain was not weighted as a link. With `url_weight` set, the length of a caption with a bare domain can change (a short domain now counts longer). Only the endings listed in the README are recognised. A hashtag that looks like a domain (`#open.ai`) is still a hashtag.
 - Fixed: markdown marks inside a banned phrase (`click the **link**`) got through. A banned pattern now also matches text with `* _ ~` and backticks removed.
