@@ -79,7 +79,9 @@ NOT PUBLISHED: the gate ended with exit code 1
 
 `tests/test_dry_run_publisher.py` checks that the folder stays empty when a rule fails, the approval is missing or for other text, the rules file is broken, the receipt cannot be written, or the gate crashes, is killed, hangs, cannot be started or prints something else. It handles no first comments, and it does not cover what a real platform adds, such as an answer that gets lost.
 
-Tests: `python -m unittest discover -s tests` (88 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the gate; a test takes each promise out of a copy of the code and requires the named test to fail.
+Tests: `python -m unittest discover -s tests` (92 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the gate; a test takes each promise out of a copy of the code and requires the named test to fail. [FAIL-CLOSED.md](FAIL-CLOSED.md) lists the ways a run can fail to check a caption, each run through the command line, and the four pull request runs that these checks stopped.
+
+Coverage: CI measures line and branch coverage of `postgate.py` and fails under 97% (measured 99% on 2026-12-26, Windows, Python 3.14). The number says which lines ran, not that each is checked.
 
 ## Measured results
 
