@@ -32,7 +32,7 @@
 
 ## 0.2.0 - 2026-12-22 (first tagged release)
 Every item under "Fixed" could let through a caption that should have been stopped.
-- **Changed, needs action:** approvals now hold the full sha256. The 12-character form of 0.1.0 could be collided: two different captions with the same short id were found in under a minute. An old short approval is refused and the message says so.
+- **Changed, needs action:** approvals now hold the full sha256. The 12-character form of 0.1.0 could be collided: two different captions with the same short id are in the test suite (`test_two_captions_with_the_same_short_id_do_not_share_an_approval`). An old short approval is refused and the message says so.
 - Fixed: an approval did not cover the first comment. A first comment now needs `first_comment_sha` in the approval row.
 - Fixed: an early `APPROVE` won over a later `REJECT` of the same text. The last matching row now wins.
 - Fixed: a misspelt or wrongly typed setting in the rules file was ignored. It is now an error (exit 2).
