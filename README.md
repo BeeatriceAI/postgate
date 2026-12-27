@@ -3,12 +3,24 @@
 [![tests](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml)
 [![licence](https://img.shields.io/github/license/BeeatriceAI/postgate)](LICENSE)
 
-postgate checks a social media caption against rules you put in a JSON file. It reads the caption from a file and lists every rule the caption breaks. If anything fails, it exits with code 1 so your publishing script can stop.
+postgate is a command line program. It is one Python file and uses only the standard library. It reads the caption of a social media post from a file and checks it against rules that you wrote in a JSON file. It can check length per platform, the number of hashtags and repeated hashtags, plain words on line 1, banned phrases, required keyword phrases, and, if you ask for it, that a reviewer approved this exact text. Exit code 0 means every rule passed, and exit code 1 means the caption was refused and every reason is printed. Exit code 2 means the check could not run, and only 0 is a pass.
 
-It never publishes a caption or makes a network request.
+It is for people whose posts are published by a script or by an AI agent, and who want that script to stop when a caption breaks a rule.
 
-## In 30 seconds
-A script or agent can publish a caption even when it breaks your posting rules. Put those rules in one JSON file and check each caption before publishing. Exit code 0 lets the next command run. The check runs without a network connection. The examples below show a caption that passes and one that fails.
+It never posts anything, and it makes no network request. It does not judge whether a caption is true, kind, or allowed by a platform, and it cannot tell who wrote an approval.
+
+<!-- facts: written by tools/facts.py, do not edit by hand -->
+**Facts**, written by `python tools/facts.py` and checked by the tests: 125 tests; CI measures 98% line and branch coverage of `postgate.py` on Linux with Python 3.14 and fails under 97%; CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0 on 2026-12-22; `main` is 0.3.0.dev0, not released; 33 defects listed, 12 guarantees and 26 refused cases, each held by a test; no dependencies, Python 3.9 or newer
+<!-- /facts -->
+
+## Try it: two commands, nothing to install
+
+You need git and Python 3.9 or newer. Nothing is installed.
+
+```
+git clone https://github.com/BeeatriceAI/postgate
+cd postgate
+```
 
 ```console
 $ python postgate.py --rules examples/rules.example.json --platform x --caption examples/caption_pass.txt
@@ -21,21 +33,33 @@ GATE FAIL 9a45c472254c
  - x: uses 0 keyword phrases, need 1
 ```
 
-Put it in front of whatever posts for you: `postgate --rules rules.json --platform x --caption post.txt && your-post-command`
+The first command ends with exit code 0, the second with 1. `tests/test_readme.py` runs every `console` block on this page and compares the output. If your system has no `python` command, use `python3`, or `py` on Windows.
 
-| Exit code | Meaning |
-|---|---|
-| 0 | every rule passed |
-| 1 | at least one rule failed; every reason is printed |
-| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, the same key twice, receipt could not be written |
+## What it does not do, and what was never tested
 
-The test suite runs the commands above and compares the output.
+- It never posts and never contacts a platform. A program that ignores the exit code is not stopped by it.
+- It checks the form of a text. It does not check truth, tone, platform policy, AI-disclosure labels, link previews or media.
+- It cannot tell that an approval came from a real reviewer. It only checks that the approvals file names this exact text.
+- It does not count length the way a platform does. The limits in `examples/rules.example.json` are examples, and platforms change theirs.
+- A banned phrase written with look-alike letters from another alphabet gets through. So does one written without its apostrophe or hyphen.
+- A receipt says what was checked and with which rules file. It is not signed and can be edited.
 
-## Problem
+Never tested:
 
-Captions get edited at the last minute: a link pushes X over the limit, tags go missing on one platform, a banned phrase sneaks back in, or the "approved" text is not the text that was posted. Prose checklists do not stop that. A command that must pass does.
+- macOS. CI runs on Linux and Windows. The macOS job was removed on 2026-12-22 (commit `ceb665f`).
+- The lock on the receipts file on a network drive.
+- Its length count against what a platform counts or accepts.
+- Japanese, Chinese, Thai, Lao, Khmer and Burmese text by somebody who reads the language. We tried a few made-up sentences in each.
+- Speed, and very large captions or rules files.
+- Use in front of real posts. As of 2026-12-27, we know of nobody who runs postgate in front of real posts. We do not run it in front of our own posts yet. So no real post has been stopped by it, and the only refused captions on record are the ones in the test suite. Every defect in DEFECTS.md was found by our own reviews and tests, and none came from a user.
 
-## Design
+Each check has more limits: see [Limits of each check](#limits-of-each-check).
+
+## Why
+
+Captions get edited at the last minute. A link pushes the text over the limit, tags go missing on one platform, a banned phrase comes back, or the text that was approved is not the text that is posted. A written checklist does not stop a script, but a command with an exit code does, only if the script obeys the exit code.
+
+## What it checks
 
 - Per platform: max length (optional URL weight, as X counts links as a fixed length; with a weight set, a bare domain ending in `.com .net .org .io .ai .co .app .dev .me .uk` counts as a link too), hashtag count range, duplicates, hashtags in a first comment (Instagram style).
 - Line 1 must state the subject in N plain words before any tag. A word needs at least one letter or digit, so emoji (keycaps included) and dashes do not count.
@@ -45,15 +69,35 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 - Optional receipts JSONL: id, platform, sha, time (UTC), `rules_sha` (sha256 of the rules file as read), version, pass, problems. If the receipt cannot be written, the gate does not pass. Gates may run at the same time with one receipts file: each waits for its turn, at most 10 seconds.
 - A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. So is a rules or approvals file with the same key twice in one object, because JSON would keep only the last. Keys that start with `_` are notes: they may repeat, and so may keys inside them.
 
-## Install
+## Install and use
+
+Copy `postgate.py` into your project: one file, Python 3.9 or newer, no dependencies. Or install the command:
 
 ```
 pip install git+https://github.com/BeeatriceAI/postgate
 ```
 
-Or copy `postgate.py`: one file, Python 3.9 or newer, no dependencies.
+That installs `main`, which is not released. For the last release, put `@v0.2.0` at the end; its pages are the ones at that tag.
 
-## Approval bound to the exact text
+Put it in front of whatever posts for you:
+
+```
+postgate --rules rules.json --platform x --caption post.txt && your-post-command
+```
+
+In Windows PowerShell 5, which has no `&&`:
+
+```
+postgate --rules rules.json --platform x --caption post.txt; if ($LASTEXITCODE -eq 0) { your-post-command }
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | every rule passed |
+| 1 | at least one rule failed; every reason is printed |
+| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, the same key twice, receipt could not be written |
+
+### Approval bound to the exact text
 
 `examples/approvals.example.jsonl` approves one caption. The approved one passes; a caption nobody approved does not:
 
@@ -65,7 +109,7 @@ GATE FAIL 9a45c472254c
 ... - no APPROVE for x caption sha ... (re-review after any edit)
 ```
 
-## Example: a publisher that obeys the gate
+### A publisher that obeys the gate
 
 `examples/dry_run_publisher.py` runs the gate and writes the caption into a local folder only if the gate exited with 0, printed only `GATE PASS` for this text, and wrote no error. White space at the two ends does not count, as in the gate; a text that is already there is not written again. It contacts no platform.
 
@@ -79,51 +123,79 @@ NOT PUBLISHED: the gate ended with exit code 1
 
 `tests/test_dry_run_publisher.py` checks that the folder stays empty when a rule fails, the approval is missing or for other text, the rules file is broken, the receipt cannot be written, or the gate crashes, is killed, hangs, cannot be started or prints something else. It handles no first comments, and it does not cover what a real platform adds, such as an answer that gets lost.
 
-Tests: `python -m unittest discover -s tests` (113 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the gate; a test takes each promise out of a copy of the code and requires the named test to fail. [FAIL-CLOSED.md](FAIL-CLOSED.md) lists the ways a run can fail to check a caption, each run through the command line, and the four pull request runs that these checks stopped.
+## Limits of each check
 
-Coverage: CI measures line and branch coverage of `postgate.py` and fails under 97% (measured 99% on 2026-12-26, Windows, Python 3.14). The number says which lines ran, not that each is checked.
+Length:
 
-## Measured results
-
-None claimed. This is a rule checker; its value is that the rules run every time.
-
-## Limits
-
-- A bare domain with an ending outside the list above is counted by its typed length. Markdown links and other markup are not parsed; only the marks `* _ ~` and backtick are removed before the banned-wording check. Removing them can also reject text that was fine (`2*3` matches a pattern for `23`).
-- Hashtags are counted as before: a `#fragment` after a bare domain (`a.com/#install`) still counts as a tag.
-- The lock on the receipts file holds only between copies of postgate that have it (not 0.2.0 or older) and only where the drive supports file locks. We test it on local disks on Windows and Linux, not on network drives or macOS. Another program that writes to the same file is not kept out.
+- The check is deliberately simple and errs by using raw length when no weight is set. X counts weighted characters, not simply code points.
+- A bare domain with an ending outside the list under [What it checks](#what-it-checks) is counted by its typed length.
 - With `url_weight` set, a link ends at the first character that is not plain ASCII. Plain ASCII text directly behind a link still counts as part of it. A link with accented or Cyrillic letters in its path counts longer than the weight, so a caption that a platform would take can be refused.
-- On an output that cannot show a letter of a reason (Japanese on some Windows consoles), the letter is printed as `\uXXXX`.
-- A receipt says what was checked and with which rules file. It is not signed and can be edited.
-- The example limits and hashtag ranges are examples: platforms change them, and X counts weighted characters, not simply code points. The check is deliberately simple and errs by using raw length when no weight is set.
-- It checks form, not truth, tone or policy compliance. It does not know about platform AI-disclosure labels, links previews or media rules.
-- In those scripts nothing marks the end of a word, so `\bphrase\b` is also found inside a longer word (a pattern for 保証, "guarantee", refuses 保証人, "guarantor"). To let one such word pass, name it in the pattern: `\b保証(?!人)\b` still refuses 保証 and lets 保証人 pass. Other longer words stay refused until you name them too. We tried a few made-up sentences in each language; nobody who reads all of them has checked it. Keywords and the word count of line 1 still need spaces or punctuation there.
+
+Hashtags:
+
+- A `#fragment` after a bare domain (`a.com/#install`) still counts as a tag.
+- For hashtags, a link that starts with `http` ends only at white space, so a tag written directly behind such a link is not counted.
+
+Banned wording:
+
+- Markdown links and other markup are not parsed; only the marks `* _ ~` and backtick are removed before the banned-wording check. Removing them can also reject text that was fine (`2*3` matches a pattern for `23`).
+- In Thai, Lao, Burmese, Khmer, Japanese and Chinese nothing marks the end of a word, so `\bphrase\b` is also found inside a longer word (a pattern for 保証, "guarantee", refuses 保証人, "guarantor"). To let one such word pass, name it in the pattern: `\b保証(?!人)\b` still refuses 保証 and lets 保証人 pass. Other longer words stay refused until you name them too. Keywords and the word count of line 1 still need spaces or punctuation there.
 - Korean endings are attached to the word: leave out the last `\b` to find them. In Hindi and other scripts with vowel signs, `\b` after such a sign does not match; leave it out there too.
 - Write patterns with straight quotes and a plain `-`: they then also find curly quotes and other dashes in the text. In the pattern itself only a curly apostrophe between two letters is read as a straight one; a pattern with a long dash finds only the long dash. A pattern without letters or digits is about a sign, not a phrase, and sees the signs as they were written. Guillemets (`« »`) are not read as quotes, and a phrase written without its apostrophe or hyphen (`dont`, `must have`) needs its own pattern.
-- Keyword inflection is simple and English only.
 - Look-alike letters from other alphabets (a Cyrillic letter inside a Latin word) are not folded, so a banned phrase written that way gets through.
+- On an output that cannot show a letter of a reason (Japanese on some Windows consoles), the letter is printed as `\uXXXX`.
+
+Keywords:
+
+- Keyword inflection is simple and English only.
+
+Approvals:
+
 - A `REJECT` is matched by the sha that the gate prints. The hash of the caption file (`sha256sum`, `Get-FileHash`) is a different one if the file ends with a newline or starts with a byte order mark, so a `REJECT` with it is taken for another caption and cancels nothing.
-- It cannot verify that an approval came from a real reviewer; it only checks the file names this exact caption.
 
-## Honest comparison
+Receipts:
 
-Scheduling suites (Buffer, Hootsuite and similar) show character counters and previews in a UI. We did not find an open-source command-line gate that combines length, tags, keyword coverage and approval-to-exact-text binding with an exit code, but our search was quick (not exhaustive); if you know one, prefer it if it fits. postgate is small on purpose.
+- The lock on the receipts file holds only between copies of postgate that have it (not 0.2.0 or older) and only where the drive supports file locks. We test it on local disks on Windows and Linux. Another program that writes to the same file is not kept out.
 
-## License
+## Check it yourself
 
-Apache-2.0. See `HOW-THIS-IS-MADE.md`.
+Each claim in the table below has a command that you can run in your clone. If a command shows something else than this page says, that is a defect, and you should report it.
 
-If this saved you time, please consider giving the repository a star.
+| Claim | Command | It shows |
+|---|---|---|
+| The commands and outputs on this page are real. | `python -m unittest discover -s tests -p test_readme.py` | `OK` |
+| The facts line above is current. | `python tools/facts.py --check` | the same line, exit code 0 |
+| Every defect in [DEFECTS.md](DEFECTS.md) is caught by its test. | `python tools/revert_check.py` | each fix undone in a temporary copy, `PROVEN` for each row |
+| The same, with the real file from before each fix. | `python tools/revert_check.py --history` | `PROVEN` for each row; needs the full git history |
+| Every promise in [GUARANTEES.md](GUARANTEES.md) is held by its test. | `python -m unittest discover -s tests -p test_guarantees.py` | `OK`: each promise is taken out of a copy of the code, and its test must then fail |
+| No row of [FAIL-CLOSED.md](FAIL-CLOSED.md) ends with a pass. | `python -m unittest discover -s tests -p test_failclosed.py` | `OK`: each case is run through the command line |
+| `postgate.py` imports no module that can reach a network or start a program. | `python -m unittest discover -s tests -p test_facts.py` | `OK`: a check of its imports, not of code you add |
+| Every row of [CORRECTIONS.md](CORRECTIONS.md) fits the git history. | `python -m unittest discover -s tests -p test_docs.py` | `OK`; needs the full git history |
+| All of it. | `python -m unittest discover -s tests` | `OK`; allow two minutes |
 
-## More from the same author
+Coverage is measured in CI only. The number says which lines ran, not that each is checked.
 
-- [genesis-recipes](https://github.com/BeeatriceAI/genesis-recipes): local-LLM benchmark recipes
-- [benchgate](https://github.com/BeeatriceAI/benchgate): gated LLM benchmark for shared servers
-- [ledgerchain](https://github.com/BeeatriceAI/ledgerchain): tamper-evident JSONL ledger
-- [agentic-lab-playbook](https://github.com/danielargudin/agentic-lab-playbook): rules, skills and tested tools from an agent-run studio
-- [Qwen4-35B-A3B GGUF quantized models](https://huggingface.co/rafikiaos/Qwen4-35B-A3B-GGUF-noimatrix) on Hugging Face
-- Built by the rafikiAOS studio: shop, music, books, apps at [rafikiaos.com](https://rafikiaos.com)
+## Mistakes and corrections
 
-## Commit-email guard
+- [DEFECTS.md](DEFECTS.md): every defect that we fixed, with the day of the fix, the fix commit and the test that fails without the fix.
+- [CORRECTIONS.md](CORRECTIONS.md): statements on these pages that were wrong, with what was said, from when to when, and what is true.
+- [FAIL-CLOSED.md](FAIL-CLOSED.md) also lists the test runs on pull requests that failed, and why.
+- [CHANGELOG.md](CHANGELOG.md): what changes for you, release by release.
+- To report a problem: [SECURITY.md](SECURITY.md) for a caption that breaks a rule and still passes, an issue for anything else.
 
-`tools/commit_email_check.py` (standard library only) fails CI if a commit author, committer or tagger email is not a GitHub noreply address; the few exceptions are listed in `.commit-email-allow`. Local guard, which refuses the push before anything is sent: `cp tools/hooks/pre-push .git/hooks/pre-push`. It needs Python; without it the push is refused too. It looks at e-mail addresses only, not at the content of files. A merge of a signed tag copies the tag, tagger address included, into the merge commit (`mergetag`); neither the hook nor the check in CI reads that copy. The hook does not look at what a push replaces: with `--force`, a push over commits that somebody else pushed first goes through. `tests/test_commit_email_check.py` makes real pushes through the hook to a temporary folder (run on Linux and Windows, not on macOS).
+## How this is made
+
+- Written by AI coding agents, directed by the owner, who is one person.
+- Checked by CI on every pull request, and by a second agent session where the pull request says so.
+- No person outside the project has reviewed the code.
+
+The full statement is in [HOW-THIS-IS-MADE.md](HOW-THIS-IS-MADE.md). To change something, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Related projects
+
+[postgate](https://github.com/BeeatriceAI/postgate) · [benchgate](https://github.com/BeeatriceAI/benchgate) · [genesis-recipes](https://github.com/BeeatriceAI/genesis-recipes)<br>
+[ledgerchain](https://github.com/BeeatriceAI/ledgerchain) · [agentic-lab-playbook](https://github.com/danielargudin/agentic-lab-playbook) · [Qwen4-35B-A3B GGUF](https://rafikiaos.com/models/qwen4-35b-a3b-gguf/)
+
+## Licence
+
+Apache-2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). If this saved you time, please consider giving the repository a star.
