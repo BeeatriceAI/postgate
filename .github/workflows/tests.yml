@@ -62,3 +62,5 @@ jobs:
           python -m coverage combine
           python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
           python -m coverage report --fail-under=97
+      - name: The facts line in the README states this coverage, and its other numbers are current
+        run: python -B tools/facts.py --check --coverage "$(python -m coverage report --format=total)"
