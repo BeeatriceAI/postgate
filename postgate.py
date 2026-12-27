@@ -35,9 +35,11 @@ __version__ = "0.3.0.dev0"
 TAG_RE = re.compile(r"(?<![\w&])[#\uff03](\w*[^\W\d]\w*)")   # any script; "#1" is not a tag
 WORD_RE = re.compile(r"\w+(?:\.\w+)*")
 URL_RE = re.compile(r"https?://\S+")
-# a link typed without http://, only for these endings; a platform may link others
-LINK_RE = re.compile(URL_RE.pattern + r"|(?<![\w@./#\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
-                     r"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\w-])(?:/\S*)?", re.I)
+# What url_weight replaces: a link up to the first character that is not plain ASCII, so that text written
+# directly behind it (usual in Japanese and Chinese) keeps its length. Also a link typed without http://,
+# only for these endings; a platform may link others.
+LINK_RE = re.compile(r"https?://(?=\S)[!-~]*|(?<![\w@./#\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                     r"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\w-])(?:/[!-~]*)?", re.I)
 _IRREGULAR = {"built": "build", "made": "make", "ran": "run", "wrote": "write", "written": "write",
               "grew": "grow", "grown": "grow"}
 
