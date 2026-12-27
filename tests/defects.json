@@ -638,5 +638,47 @@
     ]
    }
   ]
+ },
+ {
+  "id": "text-behind-a-link",
+  "fixed": "2026-12-27",
+  "commit": "c825251",
+  "file": "postgate.py",
+  "what": "With `url_weight` set, text written directly behind a link counted as part of the link, so a caption far over the limit passed.",
+  "test": "test_regressions.TextBehindALink.test_text_directly_behind_a_link_counts_by_its_length",
+  "fails_with": "[] is not true : 'https://example.com/a",
+  "fails_at": "self.assertTrue(found, ascii(link + tail[:3]))",
+  "undo": [
+   {
+    "fixed": [
+     "LINK_RE = re.compile(r\"https?://(?=\\S)[!-~]*|(?<![\\w@./#\\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+\"",
+     "                     r\"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\\w-])(?:/[!-~]*)?\", re.I)"
+    ],
+    "before": [
+     "LINK_RE = re.compile(URL_RE.pattern + r\"|(?<![\\w@./#\\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+\"",
+     "                     r\"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\\w-])(?:/\\S*)?\", re.I)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "reason-not-shown",
+  "fixed": "2026-12-27",
+  "commit": "f03a5ee",
+  "file": "postgate.py",
+  "what": "On Windows, a reason with letters that the output cannot show (a banned pattern in Japanese) ended with exit 2 and an encoding message, not with exit 1 and the reason. The caption was refused either way.",
+  "test": "test_regressions.AReasonTheOutputCannotShow.test_the_reason_is_printed_with_such_letters_escaped",
+  "fails_with": "2 != 1 : cp1252: GATE ERROR (nothing passed)",
+  "fails_at": "self.assertEqual(p.returncode, 1, enc + \": \" + p.stderr.decode(enc).strip())",
+  "undo": [
+   {
+    "fixed": [
+     "            _say(\" - \" + x)"
+    ],
+    "before": [
+     "            print(\" - \" + x)"
+    ]
+   }
+  ]
  }
 ]

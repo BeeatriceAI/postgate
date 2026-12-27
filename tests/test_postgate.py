@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, unittest
+import contextlib, io, json, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import postgate as pg
@@ -51,8 +51,10 @@ class T(unittest.TestCase):
     def test_cli_exit_codes(self):
         d = os.path.join(HERE, "..", "examples")
         rules = os.path.join(d, "rules.example.json")
-        self.assertEqual(pg.main(["--rules", rules, "--platform", "x", "--caption", os.path.join(d, "caption_pass.txt")]), 0)
-        self.assertEqual(pg.main(["--rules", rules, "--platform", "x", "--caption", os.path.join(d, "caption_fail.txt")]), 1)
+        with contextlib.redirect_stdout(io.StringIO()) as out:          # keep the two verdicts out of the test report
+            self.assertEqual(pg.main(["--rules", rules, "--platform", "x", "--caption", os.path.join(d, "caption_pass.txt")]), 0)
+            self.assertEqual(pg.main(["--rules", rules, "--platform", "x", "--caption", os.path.join(d, "caption_fail.txt")]), 1)
+        self.assertEqual([x[:9] for x in out.getvalue().splitlines() if x.startswith("GATE")], ["GATE PASS", "GATE FAIL"])
 
 
 if __name__ == "__main__":

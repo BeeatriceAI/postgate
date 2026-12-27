@@ -1,7 +1,7 @@
 [
  {
   "id": "too-long",
-  "guarantee": "A caption over the platform limit is refused.",
+  "guarantee": "A caption over the limit that the rules file sets for the platform is refused.",
   "file": "postgate.py",
   "test": "test_postgate.T.test_too_long",
   "fails_with": "False is not true",

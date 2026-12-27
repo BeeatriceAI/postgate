@@ -35,9 +35,11 @@ __version__ = "0.3.0.dev0"
 TAG_RE = re.compile(r"(?<![\w&])[#\uff03](\w*[^\W\d]\w*)")   # any script; "#1" is not a tag
 WORD_RE = re.compile(r"\w+(?:\.\w+)*")
 URL_RE = re.compile(r"https?://\S+")
-# a link typed without http://, only for these endings; a platform may link others
-LINK_RE = re.compile(URL_RE.pattern + r"|(?<![\w@./#\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
-                     r"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\w-])(?:/\S*)?", re.I)
+# What url_weight replaces: a link up to the first character that is not plain ASCII, so that text written
+# directly behind it (usual in Japanese and Chinese) keeps its length. Also a link typed without http://,
+# only for these endings; a platform may link others.
+LINK_RE = re.compile(r"https?://(?=\S)[!-~]*|(?<![\w@./#\uff03-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                     r"(?:com|net|org|io|ai|co|app|dev|me|uk)(?![\w-])(?:/[!-~]*)?", re.I)
 _IRREGULAR = {"built": "build", "made": "make", "ran": "run", "wrote": "write", "written": "write",
               "grew": "grow", "grown": "grow"}
 
@@ -382,6 +384,13 @@ def _append_line(path: str, line: str) -> None:
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
+def _say(line: str) -> None:
+    """Print a line. A letter that the output cannot show (Japanese on a Windows console or in a file with
+    another encoding) is written as \\uXXXX: before, the reasons were lost and the run ended with exit 2."""
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(line.encode(enc, "backslashreplace").decode(enc))
+
+
 def main(argv=None) -> int:
     try:
         return _run(argv)
@@ -423,7 +432,7 @@ def _run(argv) -> int:
     if probs:
         print("GATE FAIL " + rid)
         for x in probs:
-            print(" - " + x)
+            _say(" - " + x)
         return 1
     print("GATE PASS %s  caption sha %s%s" % (rid, caption_sha(cap),
                                               "  first comment sha " + caption_sha(fc) if fc.strip() else ""))
