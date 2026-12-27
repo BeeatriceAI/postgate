@@ -514,5 +514,47 @@ class ReceiptsAtTheSameTime(unittest.TestCase):
         self.assertEqual(self.run_cli("--receipts", os.devnull)[0], 0)
 
 
+class TextBehindALink(unittest.TestCase):
+    """2026-12-27 audit: with url_weight set, everything up to the next white space counted as the link."""
+    RULES = {"platforms": {"x": {"max_chars": 280, "url_weight": 23}}}
+
+    def test_text_directly_behind_a_link_counts_by_its_length(self):
+        for link in ("https://example.com/a", "example.com/a"):
+            for tail in ("\u4fdd" * 600, "\u3002" + "\u5b57" * 400, "\u00e9" * 600):       # Japanese has no space there
+                found = pg.check("x", "\u65b0\u3057\u3044\u8a18\u4e8b\u3067\u3059 " + link + tail, self.RULES)
+                self.assertTrue(found, ascii(link + tail[:3]))
+        self.assertEqual(pg.weighted_len("https://example.com/a" + "\u4fdd" * 600, 23), 23 + 600)
+
+    def test_no_text_counts_shorter_than_before(self):
+        for text, n in (("read https://example.com/a now", 5 + 23 + 4), ("read https://example.com/" + "a" * 600, 5 + 23),
+                        ("\u8a18\u4e8b\u306f\u3053\u3061\u3089https://example.com/a\u3067\u3059", 6 + 23 + 2),
+                        ("https://\u4f8b\u3048.jp/x", 23 + 7), ("see https:// now", 16), ("a.co/x,b.co", 23)):
+            self.assertEqual(pg.weighted_len(text, 23), n, ascii(text))
+            self.assertEqual(pg.weighted_len(text, None), len(text))
+
+    def test_a_link_fragment_behind_other_letters_is_still_no_hashtag(self):
+        self.assertEqual(pg.tags("https://example.com/\u8a18\u4e8b#install and #real"), ["real"])
+
+
+class AReasonTheOutputCannotShow(unittest.TestCase):
+    """2026-12-27 audit: on Windows a reason with Japanese letters ended with exit 2 and an encoding message."""
+    put, setUp = Cli.put, Cli.setUp
+
+    def test_the_reason_is_printed_with_such_letters_escaped(self):
+        rules = self.put("r.json", json.dumps({"platforms": {"x": {}}, "banned_patterns": ["\u4fdd\u8a3c"]}))
+        caption = self.put("c.txt", "\u6e80\u8db3\u3092\u4fdd\u8a3c\u3057\u307e\u3059")
+        for enc, shown in (("cp1252", "\\u4fdd\\u8a3c"), ("ascii", "\\u4fdd\\u8a3c"), ("utf-8", "\u4fdd\u8a3c")):
+            p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "..", "postgate.py"), "--rules", rules, "--platform", "x",
+                                "--caption", caption], env=dict(os.environ, PYTHONIOENCODING=enc), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(p.returncode, 1, enc + ": " + p.stderr.decode(enc).strip())
+            self.assertEqual(p.stdout.decode(enc).splitlines()[1:], [" - banned wording: " + shown], enc)
+
+    def test_a_reason_that_can_be_shown_is_printed_as_before(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            pg._say("caf\u00e9 \u4fdd\u8a3c")
+        self.assertEqual(out.getvalue(), "caf\u00e9 \u4fdd\u8a3c\n")
+
+
 if __name__ == "__main__":
     unittest.main()
