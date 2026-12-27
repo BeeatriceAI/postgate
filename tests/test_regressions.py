@@ -454,10 +454,10 @@ class ReceiptsAtTheSameTime(unittest.TestCase):
         self.assertEqual(self.run_cli("--receipts", r)[0], 0)
         self.assertEqual(len(self.receipts(r)), 1)
 
-    def test_every_pass_of_gates_run_at_the_same_time_has_its_receipt(self):
-        """The real thing, without knowing how the lock works. How often it fails without one depends on timing."""
-        r, runs, gates = os.path.join(self.d, "r.jsonl"), 150, 4
-        code = ("import contextlib, io, sys; sys.path.insert(0, sys.argv[1]); import postgate as pg\npassed = 0\n"
+    def lost(self, before=""):
+        """Four processes, 150 runs each, one receipts file: how many passes have no receipt."""
+        r, runs, gates = os.path.join(self.d, "r%d.jsonl" % len(os.listdir(self.d))), 150, 4
+        code = ("import contextlib, io, sys; sys.path.insert(0, sys.argv[1]); import postgate as pg\n" + before + "\npassed = 0\n"
                 "for i in range(int(sys.argv[2])):\n    with contextlib.redirect_stdout(io.StringIO()):\n"
                 "        passed += pg.main(sys.argv[3:]) == 0\nprint(passed)")
         ps = [subprocess.Popen([sys.executable, "-B", "-c", code, os.path.join(HERE, ".."), str(runs), "--rules",
@@ -465,7 +465,16 @@ class ReceiptsAtTheSameTime(unittest.TestCase):
                                 self.put("c%d.txt" % n, GOOD + " " + "x" * n), "--receipts", r],
                                stdout=subprocess.PIPE, text=True) for n in range(gates)]
         self.assertEqual([int(p.communicate(timeout=100)[0]) for p in ps], [runs] * gates)
-        self.assertEqual(len(self.receipts(r)), runs * gates)
+        return runs * gates - len(self.receipts(r))
+
+    def test_every_pass_of_gates_run_at_the_same_time_has_its_receipt(self):
+        """The real thing, without knowing how the lock works."""
+        self.assertEqual(self.lost(), 0)
+
+    @unittest.skipUnless(os.name == "nt", "elsewhere the system itself appends one line after the other")
+    def test_without_the_lock_the_same_run_loses_receipts(self):
+        """Else the test above would show nothing. Up to five tries, because it depends on timing."""
+        self.assertTrue(any(self.lost("pg._lock = lambda f: None; import msvcrt; msvcrt.locking = lambda *a: None") for _ in range(5)))
 
     def test_a_device_as_receipts_file_still_works(self):
         self.assertEqual(self.run_cli("--receipts", os.devnull)[0], 0)

@@ -51,7 +51,7 @@ The four rows from `reject-with-other-keys` to `receipts-overwritten` come from 
 - `reject-with-other-keys`: a `REJECT` whose hash is not the one the gate prints, such as the hash of a file that ends with a newline, is still taken for another text.
 - `quotes-and-dashes`: other signs, look-alike letters and a phrase without its apostrophe or hyphen still get through; see the limits in the README.
 - `repeated-key`: only the two files the command line reads are checked. Python code that calls `check()` with its own dictionaries has to look for itself.
-- `receipts-overwritten`: older copies of postgate, other programs, network drives and macOS. The test shows that a gate waits for its turn. `test_every_pass_of_gates_run_at_the_same_time_has_its_receipt` runs four processes at once; without the lock it failed every time on Windows, but it may pass on Linux, where appends rarely collide.
+- `receipts-overwritten`: older copies of postgate, other programs, network drives and macOS. The test shows that a gate waits for its turn. `test_every_pass_of_gates_run_at_the_same_time_has_its_receipt` runs four processes at once; on Windows a second test takes the lock away and checks that receipts are then lost. On Linux that is not tested, because the system itself appends one line after the other there.
 
 Two faults from the same audit are known and not fixed yet:
 
