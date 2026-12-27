@@ -31,7 +31,7 @@ import sys
 import time
 import unicodedata
 
-__version__ = "0.3.0.dev0"
+__version__ = "0.3.0"
 TAG_RE = re.compile(r"(?<![\w&])[#\uff03](\w*[^\W\d]\w*)")   # any script; "#1" is not a tag
 WORD_RE = re.compile(r"\w+(?:\.\w+)*")
 URL_RE = re.compile(r"https?://\S+")

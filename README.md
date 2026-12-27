@@ -14,7 +14,7 @@
 
 - Tests: 136. CI runs them on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12).
 - Coverage: 97.5% of the lines and branches of `postgate.py`, measured by CI on Linux with Python 3.14.
-- Last release: 0.2.0 on 2026-12-22. `main` is 0.3.0.dev0, not released.
+- Last release: 0.3.0 on 2026-12-27.
 - Lists with a test for every row: 33 defects, 12 guarantees, 26 refused cases.
 <!-- /facts -->
 
@@ -79,10 +79,10 @@ Captions get edited at the last minute. A link pushes the text over the limit, t
 Copy `postgate.py` into your project: one file, Python 3.9 or newer, no dependencies. Or install the command:
 
 ```
-pip install git+https://github.com/BeeatriceAI/postgate
+pip install --upgrade git+https://github.com/BeeatriceAI/postgate@v0.3.0
 ```
 
-That installs `main`, which is not released. For the last release, put `@v0.2.0` at the end; its pages are the ones at that tag.
+That installs release 0.3.0. **If you have 0.2.0, upgrade:** it can pass a caption that should have been stopped; [CHANGELOG.md](CHANGELOG.md) says how.
 
 Put it in front of whatever posts for you:
 

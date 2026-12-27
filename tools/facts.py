@@ -13,7 +13,8 @@ Where each fact comes from:
              script only repeats the number that the README states and cannot say whether it is right.
              Windows runs other lines than Linux (the file lock) and gives another number
   platforms  the test matrix in .github/workflows/tests.yml
-  release    the newest dated heading in CHANGELOG.md; if git and its tags are there, the tag must exist
+  release    the newest dated heading in CHANGELOG.md; if git and its tags are there, the tag must exist,
+             except while postgate.py carries that very version (the release is being prepared)
   version    __version__ in postgate.py
   defects, promises, refused cases   rows of tests/defects.json, tests/guarantees.json and FAIL-CLOSED.md;
              other tests hold each of these lists to its document
@@ -80,7 +81,7 @@ def measure():
     return total.strip()
 
 
-def release(changelog):
+def release(changelog, now=None):
     version, date = need(re.search(r"^## (\d+\.\d+\.\d+) - (\d{4}-\d\d-\d\d)", changelog, re.M), "a dated release in CHANGELOG.md").groups()
     def git(*args):
         return subprocess.run(("git",) + args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30).stdout.strip()
@@ -88,7 +89,7 @@ def release(changelog):
         tags = [] if git("rev-parse", "--show-prefix") else git("tag", "--list").split()
     except (OSError, subprocess.TimeoutExpired):
         tags = []                                # a download without git: the heading is all there is
-    if tags and "v" + version not in tags:
+    if tags and "v" + version not in tags and version != now:      # now: the release being prepared
         raise ValueError("facts: CHANGELOG.md names release %s, but git has no tag v%s" % (version, version))
     return version, date
 
@@ -103,8 +104,8 @@ def lines(coverage=None):
     where, python = coverage_job(workflow)
     if coverage is None:
         coverage = need(stated_coverage(readme), "a coverage number in the README (give one with --coverage, or --measure it)")
-    version, date = release(read("CHANGELOG.md"))
     now = need(re.search(r'^__version__ = "([^"]+)"', read("postgate.py"), re.M), "__version__").group(1)
+    version, date = release(read("CHANGELOG.md"), now)
     refused = len(need(re.findall(r"^\| .* \| [12] \|$", read("FAIL-CLOSED.md"), re.M), "the rows of FAIL-CLOSED.md"))
     return "\n".join([
         "**Facts**, counted by `python tools/facts.py`",

@@ -111,6 +111,9 @@ class FactsLine(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(facts, "ROOT", d):
                 with self.assertRaisesRegex(ValueError, "git has no tag"):
                     facts.release("## 9.9.9 - 2026-01-01\n")
+                with self.assertRaisesRegex(ValueError, "git has no tag"):
+                    facts.release("## 9.9.9 - 2026-01-01\n", "9.9.10.dev0")
+                self.assertEqual(facts.release("## 9.9.9 - 2026-01-01\n", "9.9.9")[0], "9.9.9")
 
     def test_the_matrix_is_read_as_systems_and_versions(self):
         self.assertEqual(facts.platforms('- {os: ubuntu-24.04, python: "3.9"}\n- {os: windows-latest, python: "3.12"}\n'

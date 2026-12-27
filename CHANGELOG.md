@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.3.0.dev0)
+## 0.3.0 - 2026-12-27
+**Upgrade from 0.2.0.** Release 0.2.0 can say `GATE PASS` for a caption that should have been stopped: a later `REJECT` can be skipped, curly quotes and other dashes hide a banned phrase, a key that is twice in the rules file drops a rule, and an empty `--approvals` asks for no approval. More faults are listed below and in DEFECTS.md.
+
 - Changed: the README has a new order: what it is, the facts, two commands, then what it does not do and what was never tested. The comparison with scheduling suites is gone, because we measured none of them. The commit-email guard moved to CONTRIBUTING.md.
 - Added: `tools/facts.py` writes the facts in the README (tests, coverage, platforms, last release, lists). A test fails if they are out of date. With `--measure` it measures the coverage too; CI does that and fails if the README states another number.
 - Added: a test runs the gate under a Python audit hook and fails if it opens a connection or starts a program.
@@ -20,7 +22,7 @@
 - Fixed: emoji, dashes and other symbols counted as plain words on line 1. A caption that passed only because of them now fails.
 - Fixed: a bare domain was not weighted as a link. With `url_weight` set, the length of a caption with a bare domain can change (a short domain now counts longer). Only the endings listed in the README are recognised. A hashtag that looks like a domain (`#open.ai`) is still a hashtag.
 - Fixed: markdown marks inside a banned phrase (`click the **link**`) got through. A banned pattern now also matches text with `* _ ~` and backticks removed.
-- Changed: the version is `0.3.0.dev0`, so a receipt from these rules cannot be read as one from 0.2.0.
+- Changed: the version is `0.3.0`, so a receipt from these rules cannot be read as one from 0.2.0.
 - Added: receipt rows carry `utc`, `rules_sha` and `version`. A reader that rejects unknown keys must allow these three.
 - Changed: private vulnerability reporting is switched on for this repository, and SECURITY.md links to the report form.
 - Fixed: the commit e-mail check in CI looked only at tags for a pull request, because there is no local branch; it now checks HEAD too.
