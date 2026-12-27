@@ -384,6 +384,13 @@ def _append_line(path: str, line: str) -> None:
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
+def _say(line: str) -> None:
+    """Print a line. A letter that the output cannot show (Japanese on a Windows console or in a file with
+    another encoding) is written as \\uXXXX: before, the reasons were lost and the run ended with exit 2."""
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(line.encode(enc, "backslashreplace").decode(enc))
+
+
 def main(argv=None) -> int:
     try:
         return _run(argv)
@@ -425,7 +432,7 @@ def _run(argv) -> int:
     if probs:
         print("GATE FAIL " + rid)
         for x in probs:
-            print(" - " + x)
+            _say(" - " + x)
         return 1
     print("GATE PASS %s  caption sha %s%s" % (rid, caption_sha(cap),
                                               "  first comment sha " + caption_sha(fc) if fc.strip() else ""))
