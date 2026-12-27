@@ -168,14 +168,34 @@
   "undo": [
    {
     "fixed": [
-     "        with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:\n            f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")"
+     "        _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))"
     ],
     "before": [
-     "        try:\n            with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:\n                f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")\n        except OSError:\n            pass"
+     "        try:",
+     "            _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))",
+     "        except OSError:",
+     "            pass"
     ]
    }
   ],
   "fails_at": "self.assertNotEqual(rc, 0)"
+ },
+ {
+  "id": "one-receipt-at-a-time",
+  "guarantee": "Gates that run at the same time with one receipts file write one after the other; a gate that cannot get its turn is not a pass.",
+  "file": "postgate.py",
+  "test": "test_regressions.ReceiptsAtTheSameTime.test_a_gate_waits_until_the_other_one_has_written_its_receipt",
+  "fails_with": "written while another gate was writing",
+  "undo": [
+   {
+    "fixed": [
+     "            _lock(f)"
+    ],
+    "before": [
+     "            pass"
+    ]
+   }
+  ]
  },
  {
   "id": "empty-option",

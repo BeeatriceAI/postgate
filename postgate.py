@@ -22,9 +22,13 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import pathlib
+import random
 import re
+import stat
 import sys
+import time
 import unicodedata
 
 __version__ = "0.3.0.dev0"
@@ -310,6 +314,44 @@ def _cut_off(path: str) -> bool:
         return f.read(1) != b"\n"
 
 
+RECEIPT_WAIT_S = 10.0
+_LOCK_AT = 2 ** 31 - 2           # Windows: the locked byte, far behind the end, so that anybody can still read the file
+
+
+def _lock(f) -> None:
+    """Wait until no other gate writes to this receipts file. The system frees the lock if the holder dies."""
+    end = time.monotonic() + RECEIPT_WAIT_S
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                os.lseek(f.fileno(), _LOCK_AT, 0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except (BlockingIOError, PermissionError):               # held by another gate
+            if time.monotonic() > end:
+                raise TimeoutError("another program kept the receipts file locked for %g seconds" % RECEIPT_WAIT_S)
+        time.sleep(random.uniform(0.001, 0.01))
+
+
+def _append_line(path: str, line: str) -> None:
+    """Without the lock, two gates on Windows can write to the same place, and one receipt is gone."""
+    with open(path, "ab") as f:
+        alone = stat.S_ISREG(os.fstat(f.fileno()).st_mode)       # a device or a pipe has no lines to lose
+        if alone:
+            _lock(f)
+        end = os.linesep.encode("ascii")
+        f.write((end if _cut_off(path) else b"") + line.encode("utf-8") + end)     # after a cut-off line: a new one
+        f.flush()
+        if alone and os.name == "nt":                            # elsewhere the lock ends when the file is closed
+            import msvcrt
+            os.lseek(f.fileno(), _LOCK_AT, 0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def main(argv=None) -> int:
     try:
         return _run(argv)
@@ -347,11 +389,7 @@ def _run(argv) -> int:
                "rules_sha": hashlib.sha256(rules_bytes).hexdigest(), "version": __version__}
         if fc.strip():
             row["first_comment_sha"] = caption_sha(fc)
-        if _cut_off(ns.receipts):                            # else this receipt is lost in that line
-            with pathlib.Path(ns.receipts).open("a", encoding="utf-8") as end:
-                end.write("\n")
-        with open(ns.receipts, "a", encoding="utf-8") as f:
-            f.write(json.dumps(dict(row, **{"pass": not probs, "problems": probs})) + "\n")
+        _append_line(ns.receipts, json.dumps(dict(row, **{"pass": not probs, "problems": probs})))
     if probs:
         print("GATE FAIL " + rid)
         for x in probs:

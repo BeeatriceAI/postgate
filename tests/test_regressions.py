@@ -1,6 +1,7 @@
 """Regression tests for the 2026-12-22 reviews: places where the gate could pass something it
 should have stopped."""
-import contextlib, copy, hashlib, io, json, os, sys, tempfile, unittest
+import contextlib, copy, hashlib, io, json, os, subprocess, sys, tempfile, threading, unittest
+from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import postgate as pg
@@ -396,6 +397,78 @@ class QuotesAndDashes(unittest.TestCase):
         rules = {"platforms": {"x": {}}, "banned_patterns": ["(?<=\u0338)x"]}    # NFC joins = and U+0338
         self.assertEqual(pg.check("x", "good caption", rules), [])
         self.assertNotEqual(pg.check("x", "a\u0338x", rules), [])
+
+
+# What another gate does while it writes a receipt: written out here, so that a change of the lock in postgate.py shows
+HOLD = """
+import os
+def hold(f):
+    if os.name == "nt":
+        import msvcrt
+        os.lseek(f.fileno(), 2 ** 31 - 2, 0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+"""
+exec(HOLD)
+
+
+class ReceiptsAtTheSameTime(unittest.TestCase):
+    """2026-12-27 audit: on Windows two gates could write to the same place, so a GATE PASS had no receipt."""
+    run_cli, put, setUp = Cli.run_cli, Cli.put, Cli.setUp
+
+    def receipts(self, path):
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(x) for x in f]
+
+    def test_a_gate_waits_until_the_other_one_has_written_its_receipt(self):
+        r, done = self.put("r.jsonl", ""), []
+        with open(r, "ab") as other:
+            hold(other)                                                                       # noqa: F821
+            gate = threading.Thread(target=lambda: done.append(self.run_cli("--receipts", r)), daemon=True)
+            gate.start()
+            gate.join(1)
+            self.assertEqual((len(self.receipts(r)), done), (0, []), "written while another gate was writing")
+        gate.join(30)
+        self.assertEqual(done[0][0], 0, done)
+        self.assertEqual([x["pass"] for x in self.receipts(r)], [True])
+
+    def test_a_receipts_file_that_stays_locked_is_exit_2_not_a_pass(self):
+        r = self.put("r.jsonl", "")
+        with open(r, "ab") as other, mock.patch.object(pg, "RECEIPT_WAIT_S", 0.2):
+            hold(other)                                                                       # noqa: F821
+            rc, out = self.run_cli("--receipts", r)
+        self.assertEqual(rc, 2, out)
+        self.assertNotIn("GATE PASS", out)
+        self.assertEqual(self.receipts(r), [])
+        self.assertEqual(self.run_cli("--receipts", r)[0], 0)
+
+    def test_a_gate_that_was_killed_while_writing_blocks_nobody(self):
+        r = self.put("r.jsonl", "")
+        code = HOLD + "import sys, time\nf = open(sys.argv[1], 'ab')\nhold(f)\nprint('held', flush=True)\ntime.sleep(60)"
+        p = subprocess.Popen([sys.executable, "-c", code, r], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(p.stdout.readline().strip(), "held")
+        p.kill()
+        p.communicate()
+        self.assertEqual(self.run_cli("--receipts", r)[0], 0)
+        self.assertEqual(len(self.receipts(r)), 1)
+
+    def test_every_pass_of_gates_run_at_the_same_time_has_its_receipt(self):
+        """The real thing, without knowing how the lock works. How often it fails without one depends on timing."""
+        r, runs, gates = os.path.join(self.d, "r.jsonl"), 150, 4
+        code = ("import contextlib, io, sys; sys.path.insert(0, sys.argv[1]); import postgate as pg\npassed = 0\n"
+                "for i in range(int(sys.argv[2])):\n    with contextlib.redirect_stdout(io.StringIO()):\n"
+                "        passed += pg.main(sys.argv[3:]) == 0\nprint(passed)")
+        ps = [subprocess.Popen([sys.executable, "-B", "-c", code, os.path.join(HERE, ".."), str(runs), "--rules",
+                                os.path.join(EX, "rules.example.json"), "--platform", "x", "--caption",
+                                self.put("c%d.txt" % n, GOOD + " " + "x" * n), "--receipts", r],
+                               stdout=subprocess.PIPE, text=True) for n in range(gates)]
+        self.assertEqual([int(p.communicate(timeout=100)[0]) for p in ps], [runs] * gates)
+        self.assertEqual(len(self.receipts(r)), runs * gates)
+
+    def test_a_device_as_receipts_file_still_works(self):
+        self.assertEqual(self.run_cli("--receipts", os.devnull)[0], 0)
 
 
 if __name__ == "__main__":

@@ -75,13 +75,11 @@
   "undo": [
    {
     "fixed": [
-     "        with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:",
-     "            f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")"
+     "        _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))"
     ],
     "before": [
      "        try:",
-     "            with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:",
-     "                f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")",
+     "            _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))",
      "        except OSError:",
      "            pass"
     ]
@@ -528,10 +526,10 @@
   "undo": [
    {
     "fixed": [
-     "if _cut_off(ns.receipts):"
+     "(end if _cut_off(path) else b\"\")"
     ],
     "before": [
-     "if False:"
+     "b\"\""
     ]
    }
   ]
