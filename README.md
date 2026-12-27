@@ -51,7 +51,7 @@ The first command ends with exit code 0, the second with 1. `tests/test_readme.p
 
 Never tested:
 
-- macOS, for anything newer than release 0.2.0. All tests of 0.2.0 passed there on 2026-12-22 (run 51097900982, second attempt). The job was then removed (commit `ceb665f`), because GitHub often gave it no machine.
+- macOS, for anything newer than release 0.2.0. All tests of 0.2.0 passed there on 2026-12-22 (run 51097900982, second attempt). The job was then removed (commit `ceb665f`), because 4 of its 6 attempts got no machine from GitHub.
 - The lock on the receipts file on a network drive.
 - Its length count against what a platform counts or accepts.
 - Japanese, Chinese, Thai, Lao, Khmer and Burmese text by somebody who reads the language. We tried a few made-up sentences in each.
