@@ -49,7 +49,7 @@ python tools/revert_check.py --history   # use the file from git before and at e
 
 For every row the named test has to fail without the fix, with the expected message, and pass with it. The test suite runs the first command; CI also runs the second. The undone passages are in `tests/defects.json`; they bring the old behaviour back, but are not always the old code word for word. The second command uses the real old file.
 
-The seven rows from `reject-with-other-keys` to `reason-not-shown` come from an audit on 2026-12-27. What these fixes do not cover:
+Of the seven rows from `reject-with-other-keys` to `reason-not-shown`, six come from an audit on 2026-12-27; the one marked "review" does not. What these fixes do not cover:
 
 - `reject-with-other-keys`: a `REJECT` whose hash is not the one the gate prints, such as the hash of a file that ends with a newline, is still taken for another text.
 - `reject-for-unknown-platform`: Python code that calls `approval_problems()` directly has to pass the known platforms; without them such a row is still skipped. A typo that is the name of another platform in the rules cannot be noticed.
