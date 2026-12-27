@@ -27,7 +27,7 @@ Put it in front of whatever posts for you: `postgate --rules rules.json --platfo
 |---|---|
 | 0 | every rule passed |
 | 1 | at least one rule failed; every reason is printed |
-| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, receipt could not be written |
+| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, the same key twice, receipt could not be written |
 
 The test suite runs the commands above and compares the output.
 
@@ -39,11 +39,11 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 
 - Per platform: max length (optional URL weight, as X counts links as a fixed length; with a weight set, a bare domain ending in `.com .net .org .io .ai .co .app .dev .me .uk` counts as a link too), hashtag count range, duplicates, hashtags in a first comment (Instagram style).
 - Line 1 must state the subject in N plain words before any tag. A word needs at least one letter or digit, so emoji (keycaps included) and dashes do not count.
-- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded, line breaks read as spaces and the markdown marks `* _ ~` and backtick removed. `\b` in a pattern also counts as true next to a Thai, Lao, Burmese, Khmer, Japanese or Chinese letter, because these scripts have no spaces between words.
+- Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded, line breaks read as spaces, control characters removed, curly quotes made straight, every dash read as `-`, and the markdown marks `* _ ~` and backtick removed. `\b` in a pattern also counts as true next to a Thai, Lao, Burmese, Khmer, Japanese or Chinese letter, because these scripts have no spaces between words.
 - Keyword coverage, whole words only: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
-- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`.
-- Optional receipts JSONL: id, platform, sha, time (UTC), `rules_sha` (sha256 of the rules file as read), version, pass, problems. If the receipt cannot be written, the gate does not pass.
-- A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. Keys that start with `_` are notes.
+- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`. A `REJECT` does not have to be exact: a key that is left out fits any post, letter case does not count, and a shortened sha is enough. One that names no text, or a platform that is not in the rules file (`all`, a typo), is an error (exit 2), not skipped; leave the platform out to reject a text everywhere.
+- Optional receipts JSONL: id, platform, sha, time (UTC), `rules_sha` (sha256 of the rules file as read), version, pass, problems. If the receipt cannot be written, the gate does not pass. Gates may run at the same time with one receipts file: each waits for its turn, at most 10 seconds.
+- A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. So is a rules or approvals file with the same key twice in one object, because JSON would keep only the last. Keys that start with `_` are notes: they may repeat, and so may keys inside them.
 
 ## Install
 
@@ -79,7 +79,7 @@ NOT PUBLISHED: the gate ended with exit code 1
 
 `tests/test_dry_run_publisher.py` checks that the folder stays empty when a rule fails, the approval is missing or for other text, the rules file is broken, the receipt cannot be written, or the gate crashes, is killed, hangs, cannot be started or prints something else. It handles no first comments, and it does not cover what a real platform adds, such as an answer that gets lost.
 
-Tests: `python -m unittest discover -s tests` (92 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the gate; a test takes each promise out of a copy of the code and requires the named test to fail. [FAIL-CLOSED.md](FAIL-CLOSED.md) lists the ways a run can fail to check a caption, each run through the command line, and the four pull request runs that these checks stopped.
+Tests: `python -m unittest discover -s tests` (113 tests). CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (3.12). [DEFECTS.md](DEFECTS.md) lists past defects; `python tools/revert_check.py` undoes each fix in a temporary copy and checks that its test then fails. [GUARANTEES.md](GUARANTEES.md) names the test for each promise of the gate; a test takes each promise out of a copy of the code and requires the named test to fail. [FAIL-CLOSED.md](FAIL-CLOSED.md) lists the ways a run can fail to check a caption, each run through the command line, and the four pull request runs that these checks stopped.
 
 Coverage: CI measures line and branch coverage of `postgate.py` and fails under 97% (measured 99% on 2026-12-26, Windows, Python 3.14). The number says which lines ran, not that each is checked.
 
@@ -91,13 +91,17 @@ None claimed. This is a rule checker; its value is that the rules run every time
 
 - A bare domain with an ending outside the list above is counted by its typed length. Markdown links and other markup are not parsed; only the marks `* _ ~` and backtick are removed before the banned-wording check. Removing them can also reject text that was fine (`2*3` matches a pattern for `23`).
 - Hashtags are counted as before: a `#fragment` after a bare domain (`a.com/#install`) still counts as a tag.
+- The lock on the receipts file holds only between copies of postgate that have it (not 0.2.0 or older) and only where the drive supports file locks. We test it on local disks on Windows and Linux, not on network drives or macOS. Another program that writes to the same file is not kept out.
+- Known and not fixed yet: a link ends only at white space, so with `url_weight` set, text directly behind a link (usual in Japanese and Chinese) counts as part of it, and a caption over the limit can pass.
 - A receipt says what was checked and with which rules file. It is not signed and can be edited.
 - The example limits and hashtag ranges are examples: platforms change them, and X counts weighted characters, not simply code points. The check is deliberately simple and errs by using raw length when no weight is set.
 - It checks form, not truth, tone or policy compliance. It does not know about platform AI-disclosure labels, links previews or media rules.
 - In those scripts nothing marks the end of a word, so `\bphrase\b` is also found inside a longer word (a pattern for 保証, "guarantee", refuses 保証人, "guarantor"). To let one such word pass, name it in the pattern: `\b保証(?!人)\b` still refuses 保証 and lets 保証人 pass. Other longer words stay refused until you name them too. We tried a few made-up sentences in each language; nobody who reads all of them has checked it. Keywords and the word count of line 1 still need spaces or punctuation there.
 - Korean endings are attached to the word: leave out the last `\b` to find them. In Hindi and other scripts with vowel signs, `\b` after such a sign does not match; leave it out there too.
+- Write patterns with straight quotes and a plain `-`: they then also find curly quotes and other dashes in the text. In the pattern itself only a curly apostrophe between two letters is read as a straight one; a pattern with a long dash finds only the long dash. A pattern without letters or digits is about a sign, not a phrase, and sees the signs as they were written. Guillemets (`« »`) are not read as quotes, and a phrase written without its apostrophe or hyphen (`dont`, `must have`) needs its own pattern.
 - Keyword inflection is simple and English only.
 - Look-alike letters from other alphabets (a Cyrillic letter inside a Latin word) are not folded, so a banned phrase written that way gets through.
+- A `REJECT` is matched by the sha that the gate prints. The hash of the caption file (`sha256sum`, `Get-FileHash`) is a different one if the file ends with a newline or starts with a byte order mark, so a `REJECT` with it is taken for another caption and cancels nothing.
 - It cannot verify that an approval came from a real reviewer; it only checks the file names this exact caption.
 
 ## Honest comparison

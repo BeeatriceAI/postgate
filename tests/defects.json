@@ -75,13 +75,11 @@
   "undo": [
    {
     "fixed": [
-     "        with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:",
-     "            f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")"
+     "        _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))"
     ],
     "before": [
      "        try:",
-     "            with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:",
-     "                f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")",
+     "            _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))",
      "        except OSError:",
      "            pass"
     ]
@@ -100,10 +98,10 @@
   "undo": [
    {
     "fixed": [
-     "    seen = [body, plain(body), plain(body, blank=\"\")]"
+     "        seen = [text, plain(text), plain(text, blank=\"\")]"
     ],
     "before": [
-     "    seen = [body]"
+     "        seen = [text]"
     ]
    }
   ]
@@ -278,7 +276,7 @@
   "undo": [
    {
     "fixed": [
-     "    seen += [\" \".join(re.sub(r\"[*_`~]\", \"\", t).split()) for t in seen[1:]]    # markdown marks",
+     "        seen += [\" \".join(re.sub(r\"[*_`~]\", \"\", t).split()) for t in seen[1:]]    # markdown marks",
      ""
     ],
     "before": [
@@ -488,10 +486,10 @@
   "undo": [
    {
     "fixed": [
-     "for form in (pat, widened(pat)) for t in seen"
+     "for form in (p, widened(p)) for t in seen"
     ],
     "before": [
-     "for form in (pat,) for t in seen"
+     "for form in (p,) for t in seen"
     ]
    }
   ]
@@ -528,10 +526,115 @@
   "undo": [
    {
     "fixed": [
-     "if _cut_off(ns.receipts):"
+     "(end if _cut_off(path) else b\"\")"
     ],
     "before": [
-     "if False:"
+     "b\"\""
+    ]
+   }
+  ]
+ },
+ {
+  "id": "reject-with-other-keys",
+  "fixed": "2026-12-27",
+  "commit": "e2643dc",
+  "file": "postgate.py",
+  "what": "A later `REJECT` was skipped without a word if it left out the platform or the first comment, or had the hash in capitals, and the gate passed.",
+  "test": "test_regressions.ARejectCounts.test_a_reject_that_names_the_post_in_another_way_cancels",
+  "fails_with": "[] == [] : {'first_comment_sha': None}",
+  "fails_at": "self.assertNotEqual(self.gate(yes, self.reject(**change)), [], change)",
+  "undo": [
+   {
+    "fixed": [
+     "        if str(a.get(\"verdict\", \"\")).upper() != \"APPROVE\":"
+    ],
+    "before": [
+     "        if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "quotes-and-dashes",
+  "fixed": "2026-12-27",
+  "commit": "3aa5d3d",
+  "file": "postgate.py",
+  "what": "A curly apostrophe or quote, another dash, a control character or separate accents hid a banned phrase.",
+  "test": "test_regressions.QuotesAndDashes.test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found",
+  "fails_with": "False is not true : (\"\\\\bdon't miss out\\\\b\", 'Don\\u2019t miss out today')",
+  "fails_at": "self.assertTrue(banned(pattern, text), ascii((pattern, text)))",
+  "undo": [
+   {
+    "fixed": [
+     "(as_typed if about_words else [])"
+    ],
+    "before": [
+     "[]"
+    ]
+   },
+   {
+    "fixed": [
+     "for p in spellings(pat) for form"
+    ],
+    "before": [
+     "for p in (pat,) for form"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "repeated-key",
+  "fixed": "2026-12-27",
+  "commit": "7040fc1",
+  "file": "postgate.py",
+  "what": "A key that was there twice in the rules or approvals file replaced the first one, so a limit, a banned phrase or a `REJECT` was lost and the gate passed.",
+  "test": "test_regressions.RepeatedKeys.test_a_repeated_key_is_an_error_not_a_lost_rule",
+  "fails_with": "'GATE PASS' unexpectedly found",
+  "undo": [
+   {
+    "fixed": [
+     "        if isinstance(v, _Twice):"
+    ],
+    "before": [
+     "        if False:"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "receipts-overwritten",
+  "fixed": "2026-12-27",
+  "commit": "8927dd0",
+  "file": "postgate.py",
+  "what": "On Windows, gates that ran at the same time could write their receipts over each other: `GATE PASS`, and no receipt.",
+  "test": "test_regressions.ReceiptsAtTheSameTime.test_a_gate_waits_until_the_other_one_has_written_its_receipt",
+  "fails_with": "written while another gate was writing",
+  "undo": [
+   {
+    "fixed": [
+     "            _lock(f)"
+    ],
+    "before": [
+     "            pass"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "reject-for-unknown-platform",
+  "fixed": "2026-12-27",
+  "commit": "12d16a9",
+  "file": "postgate.py",
+  "what": "The fix for reject-with-other-keys still skipped a `REJECT` for this text without a word if its platform was not in the rules (`all`, `twitter`, a typo). (review)",
+  "test": "test_regressions.ARejectCounts.test_a_reject_for_a_platform_that_is_not_in_the_rules_is_an_error",
+  "fails_with": "the REJECT was skipped",
+  "undo": [
+   {
+    "fixed": [
+     "(known is None or where in known)"
+    ],
+    "before": [
+     "True"
     ]
    }
   ]

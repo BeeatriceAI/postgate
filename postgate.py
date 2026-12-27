@@ -22,9 +22,13 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import pathlib
+import random
 import re
+import stat
 import sys
+import time
 import unicodedata
 
 __version__ = "0.3.0.dev0"
@@ -59,6 +63,39 @@ def _strings(v) -> bool:
     return isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)
 
 
+class _Twice(dict):
+    """A JSON object that has a key more than once."""
+    key = ""
+
+
+def _object(pairs):
+    names = [k for k, _ in pairs if not k.startswith("_")]
+    twice = [k for k in names if names.count(k) > 1] if len(set(names)) < len(names) else []
+    if not twice:
+        return dict(pairs)
+    out = _Twice(pairs)
+    out.key = twice[0]
+    return out
+
+
+def _load(text: str, name: str):
+    """json.loads keeps the last of two equal keys, so a rule or a REJECT could vanish: that is an error here,
+    except for notes (keys that start with "_") and inside them."""
+    out = json.loads(text, object_pairs_hook=_object)
+    todo = [(out, "")]
+    while todo:
+        v, where = todo.pop()
+        if isinstance(v, _Twice):
+            lines = [str(n) for n, x in enumerate(text.split("\n"), 1) if re.search(re.escape(json.dumps(v.key)) + r"\s*:", x)]
+            raise ConfigError("%s: %r is there more than once%s%s" % (name, v.key, " in " + where[1:] if where else "",
+                              " (this key is on lines %s)" % ", ".join(lines) if len(lines) > 1 else ""))
+        if isinstance(v, dict):
+            todo += [(x, where + "." + k) for k, x in v.items() if not k.startswith("_")]
+        elif isinstance(v, list):
+            todo += [(x, where) for x in v]
+    return out
+
+
 def validate_rules(rules) -> None:
     """Refuse a rules file with an unknown or wrong setting: a misspelt rule is a rule that never
     runs. Keys that start with "_" are notes."""
@@ -78,6 +115,7 @@ def validate_rules(rules) -> None:
             raise ConfigError("banned pattern %r is not a valid regex: %s" % (pat, e))
     kws = rules.get("keywords", {})
     _need(isinstance(kws, dict) and all(_strings(v) for v in kws.values()), "keywords must map a platform to a list of strings")
+    _need(len({p.lower() for p in rules["platforms"]}) == len(rules["platforms"]), "two platforms differ only in letter case")
     for name, r in rules["platforms"].items():
         known(r, PLATFORM_KEYS, "platform %r" % name)
         for k in ("max_chars", "url_weight", "min_keywords"):
@@ -102,6 +140,15 @@ def plain(text: str, blank: str = " ") -> str:
     blank replaces the letters that look like a space."""
     text = _BLANK.sub(blank, _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)))
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
+
+
+_SIGNS = dict([(ord(c), "'") for c in "\u2018\u2019\u201b\u02bc\u2032\u00b4"] + [(ord(c), '"') for c in "\u201c\u201d\u201e\u201f\u2033"]
+              + [(ord(c), "-") for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58"])
+
+
+def typed(text: str) -> str:
+    """Text as typed on a plain keyboard: straight quotes, "-" for every dash, no control characters."""
+    return "".join(c for c in text.translate(_SIGNS) if c.isspace() or unicodedata.category(c) != "Cc")
 
 
 def plain_words(line: str) -> list[str]:
@@ -146,7 +193,29 @@ def _shortened(got, want) -> bool:
     return got == want or (isinstance(got, str) and isinstance(want, str) and len(got) >= 8 and want.startswith(got))
 
 
-def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "") -> list[str]:
+def _cancels(row: dict, platform: str, want: str, want_fc: str | None, known=None) -> bool:
+    """For a row that is not an APPROVE, such as REJECT: true if nothing in it points to another post.
+    A key that is left out or empty fits any post, letter case does not count, and a shortened sha is
+    enough. A verdict that names no text it could be compared with is an error, never skipped, and so is
+    one for a platform that is not known (the platforms of the rules; None: the caller cannot tell)."""
+    names = [row.get(k) for k in ("platform", "caption_sha", "first_comment_sha")]
+    where, *shas = [("" if v is None else str(v)).strip().lower() for v in names]
+    ours = where in ("", platform)
+    if not ours and isinstance(names[0], str) and (known is None or where in known):
+        return False                                    # about another platform
+    given = [(sha, own) for sha, own in zip(shas, (want, want_fc)) if sha]
+    readable = bool(given) and all(re.fullmatch("[0-9a-f]{8,64}", sha) for sha, _ in given)
+    fits = readable and all(own is not None and own.startswith(sha) for sha, own in given)
+    # without a verdict it may be a note: only an error if it is about this very text
+    _need(ours or not (row.get("verdict") or fits), "an approvals row with the verdict %r is for the platform %r, which is not in "
+          "the rules file: name one that is, or leave the platform out if it is for all" % (row.get("verdict"), names[0]))
+    _need(readable or not row.get("verdict"), "an approvals row with the verdict %r does not say which text it is for: it needs "
+          "the sha256 of the caption or of the first comment" % row.get("verdict"))
+    return fits
+
+
+def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "", known=None) -> list[str]:
+    """known: the platforms in the rules, in small letters. Without it, a REJECT for a misspelt platform is not noticed."""
     if approvals is None:
         return ["no reviewer approval supplied for this exact caption"]
     want = caption_sha(caption)
@@ -154,6 +223,10 @@ def approval_problems(platform: str, caption: str, approvals: list[dict] | None,
     verdict = None
     for a in approvals:                 # in file order: a later verdict replaces an earlier one
         _need(isinstance(a, dict), "every approval row must be a JSON object")
+        if str(a.get("verdict", "")).upper() != "APPROVE":     # only an APPROVE has to name everything exactly
+            if _cancels(a, platform, want, want_fc, known):
+                verdict = str(a.get("verdict") or "").upper()
+            continue
         if str(a.get("platform", "")).lower() != platform:
             continue
         got = (a.get("caption_sha"), a.get("first_comment_sha"))
@@ -194,6 +267,20 @@ def widened(pattern: str) -> str:
     return "".join(out)
 
 
+def spellings(pattern: str) -> list[str]:
+    """The pattern; with accents joined to their letters; and with a curly apostrophe between two letters
+    made straight. Other signs in it stay: a rule against the long dash must not become one against "-"."""
+    joined = unicodedata.normalize("NFC", pattern)
+    out = [pattern]
+    for form in (joined, re.sub("(?<=[^\\W\\d_])[\u2019\u02bc](?=[^\\W\\d_])", "'", joined)):
+        try:
+            re.compile(form)
+        except re.error:                                # joined over a regex sign; the pattern itself is still searched
+            continue
+        out.append(form)
+    return list(dict.fromkeys(out))
+
+
 def check(platform: str, caption: str, rules: dict, first_comment: str = "",
           approvals: list[dict] | None = None, require_approval: bool = False) -> list[str]:
     validate_rules(rules)
@@ -219,10 +306,18 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
     if len(plain_words(first_line)) < need_words:
         problems.append("line 1 must state the subject in %d+ plain words before tags" % need_words)
     body = caption + "\n" + first_comment
-    seen = [body, plain(body), plain(body, blank="")]
-    seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
+
+    def forms(text):
+        seen = [text, plain(text), plain(text, blank="")]
+        seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
+        return seen
+
+    as_written, as_typed = forms(body), forms(typed(body))
     for pat in rules.get("banned_patterns", []):
-        if any(re.search(form, t, re.I) for form in (pat, widened(pat)) for t in seen):
+        # a pattern without letters or digits is about a sign, such as a straight quote: only the text as written counts
+        about_words = any(c.isalnum() for c in re.sub(r"\\.|\{[\d,]*\}", "", pat))
+        seen = list(dict.fromkeys(as_written + (as_typed if about_words else [])))
+        if any(re.search(form, t, re.I) for p in spellings(pat) for form in (p, widened(p)) for t in seen):
             problems.append("banned wording: %s" % pat)
     kws = rules.get("keywords", {}).get(p, [])
     need_kw = r.get("min_keywords", 0)
@@ -231,7 +326,7 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         if len(used) < need_kw:
             problems.append("%s: uses %d keyword phrases, need %d" % (p, len(used), need_kw))
     if require_approval:
-        problems += approval_problems(p, caption, approvals, first_comment)
+        problems += approval_problems(p, caption, approvals, first_comment, {name.lower() for name in plat})
     return problems
 
 
@@ -247,6 +342,44 @@ def _cut_off(path: str) -> bool:
     with p.open("rb") as f:
         f.seek(-1, 2)
         return f.read(1) != b"\n"
+
+
+RECEIPT_WAIT_S = 10.0
+_LOCK_AT = 2 ** 31 - 2           # Windows: the locked byte, far behind the end, so that anybody can still read the file
+
+
+def _lock(f) -> None:
+    """Wait until no other gate writes to this receipts file. The system frees the lock if the holder dies."""
+    end = time.monotonic() + RECEIPT_WAIT_S
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                os.lseek(f.fileno(), _LOCK_AT, 0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except (BlockingIOError, PermissionError):               # held by another gate
+            if time.monotonic() > end:
+                raise TimeoutError("another program kept the receipts file locked for %g seconds" % RECEIPT_WAIT_S)
+        time.sleep(random.uniform(0.001, 0.01))
+
+
+def _append_line(path: str, line: str) -> None:
+    """Without the lock, two gates on Windows can write to the same place, and one receipt is gone."""
+    with open(path, "ab") as f:
+        alone = stat.S_ISREG(os.fstat(f.fileno()).st_mode)       # a device or a pipe has no lines to lose
+        if alone:
+            _lock(f)
+        end = os.linesep.encode("ascii")
+        f.write((end if _cut_off(path) else b"") + line.encode("utf-8") + end)     # after a cut-off line: a new one
+        f.flush()
+        if alone and os.name == "nt":                            # elsewhere the lock ends when the file is closed
+            import msvcrt
+            os.lseek(f.fileno(), _LOCK_AT, 0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def main(argv=None) -> int:
@@ -271,12 +404,12 @@ def _run(argv) -> int:
     for flag, value in (("--first-comment", ns.first_comment), ("--approvals", ns.approvals), ("--receipts", ns.receipts)):
         _need(value is None or value.strip(), "%s was given an empty value" % flag)
     rules_bytes = pathlib.Path(ns.rules).read_bytes()     # read once: the hash is of what was applied
-    rules = json.loads(rules_bytes.decode("utf-8-sig"))
+    rules = _load(rules_bytes.decode("utf-8-sig"), ns.rules)
     cap = _text(ns.caption)
     fc = _text(ns.first_comment) if ns.first_comment else ""
     appr = None
     if ns.approvals and pathlib.Path(ns.approvals).exists():
-        appr = [json.loads(x) for x in _text(ns.approvals).split("\n") if x.strip()]
+        appr = [_load(x, "%s line %d" % (ns.approvals, n)) for n, x in enumerate(_text(ns.approvals).split("\n"), 1) if x.strip()]
     probs = check(ns.platform, cap, rules, fc, appr, require_approval=bool(ns.approvals))
     rid = hashlib.sha256((ns.platform + cap + fc).encode()).hexdigest()[:12]
     if ns.receipts:
@@ -286,11 +419,7 @@ def _run(argv) -> int:
                "rules_sha": hashlib.sha256(rules_bytes).hexdigest(), "version": __version__}
         if fc.strip():
             row["first_comment_sha"] = caption_sha(fc)
-        if _cut_off(ns.receipts):                            # else this receipt is lost in that line
-            with pathlib.Path(ns.receipts).open("a", encoding="utf-8") as end:
-                end.write("\n")
-        with open(ns.receipts, "a", encoding="utf-8") as f:
-            f.write(json.dumps(dict(row, **{"pass": not probs, "problems": probs})) + "\n")
+        _append_line(ns.receipts, json.dumps(dict(row, **{"pass": not probs, "problems": probs})))
     if probs:
         print("GATE FAIL " + rid)
         for x in probs:

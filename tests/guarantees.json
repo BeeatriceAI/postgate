@@ -36,6 +36,24 @@
   "fails_at": "self.assertTrue(any(\"banned\" in x"
  },
  {
+  "id": "quotes-and-dashes",
+  "guarantee": "A banned phrase is found if the text has curly quotes, another dash, a control character or separate accents where the pattern has the plain sign.",
+  "file": "postgate.py",
+  "test": "test_regressions.QuotesAndDashes.test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found",
+  "fails_with": "False is not true",
+  "fails_at": "self.assertTrue(banned(pattern, text), ascii((pattern, text)))",
+  "undo": [
+   {
+    "fixed": [
+     "(as_typed if about_words else [])"
+    ],
+    "before": [
+     "[]"
+    ]
+   }
+  ]
+ },
+ {
   "id": "approval-binds-the-text",
   "guarantee": "An approval counts only for the exact caption it names.",
   "file": "postgate.py",
@@ -72,6 +90,24 @@
   "fails_at": "self.assertEqual(self.gate([approve(GOOD, verdict=\"REJECT\"), approve(GOOD)]), [])"
  },
  {
+  "id": "reject-cancels",
+  "guarantee": "A `REJECT` for this text after its `APPROVE` refuses it, also if the `REJECT` leaves out the platform or the first comment or writes the hash in capitals.",
+  "file": "postgate.py",
+  "test": "test_regressions.ARejectCounts.test_a_reject_that_names_the_post_in_another_way_cancels",
+  "fails_with": "[] == []",
+  "fails_at": "self.assertNotEqual(self.gate(yes, self.reject(**change)), [], change)",
+  "undo": [
+   {
+    "fixed": [
+     "            if _cancels(a, platform, want, want_fc, known):"
+    ],
+    "before": [
+     "            if False:"
+    ]
+   }
+  ]
+ },
+ {
   "id": "unknown-setting",
   "guarantee": "A misspelt setting in the rules file is an error; it is not ignored.",
   "file": "postgate.py",
@@ -84,6 +120,23 @@
     ],
     "before": [
      "_need(True, \"unknown setting"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "repeated-key",
+  "guarantee": "A key that is there twice in one object of the rules or approvals file is an error; no rule and no `REJECT` is lost that way.",
+  "file": "postgate.py",
+  "test": "test_regressions.RepeatedKeys.test_a_repeated_key_is_an_error_not_a_lost_rule",
+  "fails_with": "'GATE PASS' unexpectedly found",
+  "undo": [
+   {
+    "fixed": [
+     "        if isinstance(v, _Twice):"
+    ],
+    "before": [
+     "        if False:"
     ]
    }
   ]
@@ -115,14 +168,34 @@
   "undo": [
    {
     "fixed": [
-     "        with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:\n            f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")"
+     "        _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))"
     ],
     "before": [
-     "        try:\n            with open(ns.receipts, \"a\", encoding=\"utf-8\") as f:\n                f.write(json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})) + \"\\n\")\n        except OSError:\n            pass"
+     "        try:",
+     "            _append_line(ns.receipts, json.dumps(dict(row, **{\"pass\": not probs, \"problems\": probs})))",
+     "        except OSError:",
+     "            pass"
     ]
    }
   ],
   "fails_at": "self.assertNotEqual(rc, 0)"
+ },
+ {
+  "id": "one-receipt-at-a-time",
+  "guarantee": "Gates that run at the same time with one receipts file write one after the other; a gate that cannot get its turn is not a pass.",
+  "file": "postgate.py",
+  "test": "test_regressions.ReceiptsAtTheSameTime.test_a_gate_waits_until_the_other_one_has_written_its_receipt",
+  "fails_with": "written while another gate was writing",
+  "undo": [
+   {
+    "fixed": [
+     "            _lock(f)"
+    ],
+    "before": [
+     "            pass"
+    ]
+   }
+  ]
  },
  {
   "id": "empty-option",

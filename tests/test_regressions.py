@@ -1,6 +1,7 @@
 """Regression tests for the 2026-12-22 reviews: places where the gate could pass something it
 should have stopped."""
-import contextlib, copy, hashlib, io, json, os, sys, tempfile, unittest
+import contextlib, copy, hashlib, io, json, os, subprocess, sys, tempfile, threading, unittest
+from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import postgate as pg
@@ -279,6 +280,238 @@ class NoSpacesBetweenWords(unittest.TestCase):
             pg.check("x", "\u3053\u5132", {"platforms": {"x": {}}, "banned_patterns": [harmless]})   # no error
         self.assertTrue(banned(r"\[\b\u5132", "[\u5132"))
         self.assertFalse(banned(r"[\b]\u5132", "\u3053\u5132"))                       # a backspace character
+
+
+class ARejectCounts(unittest.TestCase):
+    """2026-12-27 audit: a later REJECT was skipped without a word unless its keys were exactly those of the
+    APPROVE, and the gate passed."""
+    FC = "Repo link in bio."
+    ROW = {"platform": "x", "caption_sha": pg.caption_sha(GOOD), "first_comment_sha": pg.caption_sha(FC)}
+
+    def gate(self, *rows, fc=FC):
+        return pg.check("x", GOOD, RULES, first_comment=fc, approvals=list(rows), require_approval=True)
+
+    def reject(self, **change):
+        """The keys of the APPROVE with this change; None leaves the key out."""
+        return {k: v for k, v in {**self.ROW, "verdict": "REJECT", **change}.items() if v is not None}
+
+    def test_a_reject_that_names_the_post_in_another_way_cancels(self):
+        yes = dict(self.ROW, verdict="APPROVE")
+        self.assertEqual(self.gate(yes), [])
+        cap, fc = self.ROW["caption_sha"], self.ROW["first_comment_sha"]
+        for change in ({}, {"platform": None}, {"platform": ""}, {"platform": " X "}, {"caption_sha": cap.upper()},
+                       {"caption_sha": " %s\n" % cap}, {"caption_sha": cap[:12]}, {"first_comment_sha": fc.upper()},
+                       {"caption_sha": None}, {"first_comment_sha": ""}, {"verdict": "rejected"}, {"verdict": None},
+                       {"first_comment_sha": None}):                        # the history check reads the last
+            with self.subTest(change):
+                self.assertNotEqual(self.gate(yes, self.reject(**change)), [], change)
+                self.assertEqual(self.gate(yes, self.reject(**change), yes), [])         # approved again after it
+
+    def test_a_reject_of_another_post_does_not_cancel(self):
+        yes = dict(self.ROW, verdict="APPROVE")
+        other = pg.caption_sha("another text")
+        for change in ({"platform": "threads"}, {"caption_sha": other}, {"caption_sha": other[:12]}, {"first_comment_sha": other},
+                       {"caption_sha": other, "first_comment_sha": None}):
+            with self.subTest(change):
+                self.assertEqual(self.gate(yes, self.reject(**change)), [])
+        alone = dict(yes)
+        del alone["first_comment_sha"]
+        self.assertEqual(self.gate(alone, self.reject(), fc=""), [])       # rejected with a comment, posted without
+        self.assertNotEqual(self.gate(alone, self.reject(first_comment_sha=None), fc=""), [])
+
+    def test_a_reject_that_names_no_text_is_an_error_not_a_pass(self):
+        yes = dict(self.ROW, verdict="APPROVE")
+        for change in ({"caption_sha": None, "first_comment_sha": None}, {"caption_sha": "see above"},
+                       {"caption_sha": 7}, {"platform": ["x"]}, {"caption_sha": "", "first_comment_sha": "abc"}):
+            with self.subTest(change), self.assertRaises(pg.ConfigError):
+                self.gate(yes, self.reject(**change))
+        note = {"_note": "reviewed on Monday"}                              # no verdict, no text: only a note
+        self.assertEqual(self.gate(note, yes, note), [])
+        self.assertEqual(self.gate(yes, {"platform": "threads", "verdict": "REJECT"}), [])
+
+    def test_a_reject_for_a_platform_that_is_not_in_the_rules_is_an_error(self):
+        """2026-12-27 review: such a row was taken for one about another platform, and the gate passed."""
+        yes, other = dict(self.ROW, verdict="APPROVE"), pg.caption_sha("another text")
+        for change in ({"caption_sha": other}, {"platform": "all", "verdict": None}, {"platform": "x, linkedin"}, {"platform": "*"},
+                       {"platform": "xx"}, {"platform": "twitter"}, {"platform": "all"}):       # the history check reads the last
+            with self.subTest(change):
+                try:
+                    got = self.gate(yes, self.reject(**{"platform": "all", **change}))
+                except pg.ConfigError as e:
+                    got = str(e)
+                self.assertIn("is not in the rules file", got, "the REJECT was skipped")
+        self.assertEqual(self.gate(yes, self.reject(platform="Threads")), [])                   # in the rules: another platform
+        self.assertEqual(self.gate(yes, self.reject(platform="all", caption_sha=other, verdict=None)), [])      # only a note
+        self.assertEqual(self.gate(yes, dict(yes, platform="all")), [])                         # an APPROVE approves nothing
+
+    def test_only_an_exact_approve_approves(self):
+        for change in ({"platform": None}, {"caption_sha": self.ROW["caption_sha"].upper()}, {"first_comment_sha": None}):
+            with self.subTest(change):
+                self.assertNotEqual(self.gate(self.reject(verdict="APPROVE", **change)), [])
+
+
+class RepeatedKeys(unittest.TestCase):
+    """2026-12-27 audit: JSON keeps the last of two equal keys, so a rule or a REJECT vanished without a word."""
+    run_cli, put, setUp = Cli.run_cli, Cli.put, Cli.setUp
+
+    def test_a_repeated_key_is_an_error_not_a_lost_rule(self):
+        cap = self.put("c.txt", "guaranteed results " * 30)
+        for key, rules in (("banned_patterns", '{"platforms": {"x": {}}, "banned_patterns": ["guaranteed"], "banned_patterns": ["other"]}'),
+                           ("max_chars", '{"platforms": {"x": {"max_chars": 280, "max_chars": 2800}}}'),
+                           ("x", '{"platforms": {"x": {"max_chars": 280}, "x": {"hashtags": [0, 3]}}}')):
+            with self.subTest(key):
+                rc, out = self.run_cli(caption=cap, rules=self.put("r.json", rules))
+                self.assertNotIn("GATE PASS", out)
+                self.assertEqual(rc, 2, out)
+                self.assertIn("%r is there more than once" % key, out)
+
+    def test_a_platform_repeated_in_capitals_is_an_error(self):
+        """The gate looks up "x", so the limit under "X" would never run."""
+        with self.assertRaises(pg.ConfigError):
+            pg.check("x", GOOD, {"platforms": {"X": {"max_chars": 5}, "x": {}}})
+
+    def test_a_repeated_verdict_is_an_error_not_an_approval(self):
+        row = json.dumps(approve(GOOD, verdict="REJECT"))[:-1] + ', "verdict": "APPROVE"}\n'
+        rc, out = self.run_cli("--approvals", self.put("a.jsonl", row))
+        self.assertNotIn("GATE PASS", out)
+        self.assertEqual(rc, 2, out)
+
+    def test_the_message_says_where_the_repeated_key_is(self):
+        rules = self.put("my-rules.json", '{"platforms": {\n "threads": {"max_chars": 5},\n "x": {"max_chars": 5,\n  "max_chars": 9}}}')
+        rc, out = self.run_cli(rules=rules)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("my-rules.json: 'max_chars' is there more than once in platforms.x", out)
+        self.assertIn("on lines 2, 3, 4", out)
+        row = json.dumps(approve(GOOD))
+        rc, out = self.run_cli("--approvals", self.put("my-rows.jsonl", row + "\n\n" + row[:-1] + ', "verdict": "REJECT"}\n'))
+        self.assertEqual(rc, 2, out)
+        self.assertIn("my-rows.jsonl line 3: 'verdict' is there more than once", out)
+        rc, out = self.run_cli("--approvals", self.put("meta.jsonl", row[:-1] + ', "by": [{"n": 1, "n": 2}]}\n'))
+        self.assertEqual(rc, 2, out)
+
+    def test_keys_inside_a_note_may_repeat(self):
+        rules = self.put("r.json", '{"_notes": {"why": "a", "why": "b", "more": [{"n": 1, "n": 2}]}, "platforms": {"x": {}}}')
+        self.assertEqual(self.run_cli(rules=rules)[0], 0)
+        row = json.dumps(approve(GOOD))[:-1] + ', "_meta": {"tag": "a", "tag": "b"}}\n'
+        self.assertEqual(self.run_cli("--approvals", self.put("a.jsonl", row), rules=rules)[0], 0)
+
+    def test_notes_may_repeat(self):
+        rules = self.put("r.json", '{"_note": "one", "_note": "two", "platforms": {"x": {"_note": "a", "_note": "b"}}}')
+        self.assertEqual(self.run_cli(rules=rules)[0], 0)
+
+
+class QuotesAndDashes(unittest.TestCase):
+    """2026-12-27 audit: phones, word processors and language models write curly apostrophes and other dashes."""
+    ACUTE = "garant\u00eda total"
+    SPLIT = "garanti\u0301a total"                 # the same text, the accent as a character of its own
+
+    def test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found(self):
+        for pattern, text in ((self.SPLIT, self.ACUTE), (r"\bclick the link\b", "click the li\x08nk"),
+                              (r"\bclick the link\b", "click \x08 the link"),
+                              ("\\bdon\u2019t miss out\\b", "Don't miss out"),
+                              ('the "best" price', "the \u201cbest\u201d price"),
+                              (r"\bmust-have\b", "a must\u2011have deal"), (r"\bmust-have\b", "a must\u2013have deal"),
+                              (r"\bmust-have\b", "a **must**\u2212have deal"), (r"\bdon't miss out\b", "Don\u00b4t miss out"),
+                              (r"\bdon't miss out\b", "Don\u2019t miss out today")):      # the history check reads the last
+            with self.subTest(ascii(text), pattern=ascii(pattern)):
+                self.assertTrue(banned(pattern, text), ascii((pattern, text)))
+
+    def test_what_was_found_before_is_still_found(self):
+        for pattern, text in ((r"\bdon't miss out\b", "don't miss out"), ("don\u2019t", "Don\u2019t"), (self.ACUTE, self.SPLIT),
+                              ("\u2014", "good \u2014 or not"), ("[\u201c\u201d]", "a \u201cword\u201d"), ("\x08", "a\x08b"),
+                              ("a\nb", "a\nb"), ("b$", "a\nb")):
+            self.assertTrue(banned(pattern, text), ascii((pattern, text)))
+
+    def test_a_rule_about_the_sign_itself_is_judged_as_before(self):
+        for pattern, text in (("\u2014", "A must-have deal"), ("[a\u2013z]{4}", "good caption"), ("[\\w.\u2014,]+!", "well - done"),
+                              ("'", "it\u2019s here"), (r"\s-\s", "good \u2014 or not"), ('"', "a \u201cword\u201d"), ("\u2019", "it's here")):
+            self.assertFalse(banned(pattern, text), ascii((pattern, text)))
+
+    def test_a_pattern_that_only_normalising_would_break_does_not_let_the_text_pass(self):
+        rules = {"platforms": {"x": {}}, "banned_patterns": ["(?<=\u0338)x"]}    # NFC joins = and U+0338
+        self.assertEqual(pg.check("x", "good caption", rules), [])
+        self.assertNotEqual(pg.check("x", "a\u0338x", rules), [])
+
+
+# What another gate does while it writes a receipt: written out here, so that a change of the lock in postgate.py shows
+HOLD = """
+import os
+def hold(f):
+    if os.name == "nt":
+        import msvcrt
+        os.lseek(f.fileno(), 2 ** 31 - 2, 0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+"""
+exec(HOLD)
+
+
+class ReceiptsAtTheSameTime(unittest.TestCase):
+    """2026-12-27 audit: on Windows two gates could write to the same place, so a GATE PASS had no receipt."""
+    run_cli, put, setUp = Cli.run_cli, Cli.put, Cli.setUp
+
+    def receipts(self, path):
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(x) for x in f]
+
+    def test_a_gate_waits_until_the_other_one_has_written_its_receipt(self):
+        r, done = self.put("r.jsonl", ""), []
+        with open(r, "ab") as other:
+            hold(other)                                                                       # noqa: F821
+            gate = threading.Thread(target=lambda: done.append(self.run_cli("--receipts", r)), daemon=True)
+            gate.start()
+            gate.join(1)
+            self.assertEqual((len(self.receipts(r)), done), (0, []), "written while another gate was writing")
+        gate.join(30)
+        self.assertEqual(done[0][0], 0, done)
+        self.assertEqual([x["pass"] for x in self.receipts(r)], [True])
+
+    def test_a_receipts_file_that_stays_locked_is_exit_2_not_a_pass(self):
+        r = self.put("r.jsonl", "")
+        with open(r, "ab") as other, mock.patch.object(pg, "RECEIPT_WAIT_S", 0.2):
+            hold(other)                                                                       # noqa: F821
+            rc, out = self.run_cli("--receipts", r)
+        self.assertEqual(rc, 2, out)
+        self.assertNotIn("GATE PASS", out)
+        self.assertEqual(self.receipts(r), [])
+        self.assertEqual(self.run_cli("--receipts", r)[0], 0)
+
+    def test_a_gate_that_was_killed_while_writing_blocks_nobody(self):
+        r = self.put("r.jsonl", "")
+        code = HOLD + "import sys, time\nf = open(sys.argv[1], 'ab')\nhold(f)\nprint('held', flush=True)\ntime.sleep(60)"
+        p = subprocess.Popen([sys.executable, "-c", code, r], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(p.stdout.readline().strip(), "held")
+        p.kill()
+        p.communicate()
+        self.assertEqual(self.run_cli("--receipts", r)[0], 0)
+        self.assertEqual(len(self.receipts(r)), 1)
+
+    def lost(self, before=""):
+        """Four processes, 150 runs each, one receipts file: how many passes have no receipt."""
+        r, runs, gates = os.path.join(self.d, "r%d.jsonl" % len(os.listdir(self.d))), 150, 4
+        code = ("import contextlib, io, sys; sys.path.insert(0, sys.argv[1]); import postgate as pg\n" + before + "\npassed = 0\n"
+                "for i in range(int(sys.argv[2])):\n    with contextlib.redirect_stdout(io.StringIO()):\n"
+                "        passed += pg.main(sys.argv[3:]) == 0\nprint(passed)")
+        ps = [subprocess.Popen([sys.executable, "-B", "-c", code, os.path.join(HERE, ".."), str(runs), "--rules",
+                                os.path.join(EX, "rules.example.json"), "--platform", "x", "--caption",
+                                self.put("c%d.txt" % n, GOOD + " " + "x" * n), "--receipts", r],
+                               stdout=subprocess.PIPE, text=True) for n in range(gates)]
+        self.assertEqual([int(p.communicate(timeout=100)[0]) for p in ps], [runs] * gates)
+        return runs * gates - len(self.receipts(r))
+
+    def test_every_pass_of_gates_run_at_the_same_time_has_its_receipt(self):
+        """The real thing, without knowing how the lock works."""
+        self.assertEqual(self.lost(), 0)
+
+    @unittest.skipUnless(os.name == "nt", "elsewhere the system itself appends one line after the other")
+    def test_without_the_lock_the_same_run_loses_receipts(self):
+        """Else the test above would show nothing. Up to five tries, because it depends on timing."""
+        self.assertTrue(any(self.lost("pg._lock = lambda f: None; import msvcrt; msvcrt.locking = lambda *a: None") for _ in range(5)))
+
+    def test_a_device_as_receipts_file_still_works(self):
+        self.assertEqual(self.run_cli("--receipts", os.devnull)[0], 0)
 
 
 if __name__ == "__main__":

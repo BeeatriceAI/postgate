@@ -9,6 +9,10 @@ RULES = {"platforms": {"x": {"max_chars": 100}}}
 CAPTION = "we built a small gate today"
 
 
+SHA = pg.caption_sha(CAPTION)
+APPROVED = json.dumps({"platform": "x", "caption_sha": SHA, "verdict": "APPROVE"}) + "\n"
+
+
 def rules(**platform):
     return json.dumps({"platforms": {"x": platform}})
 
@@ -22,6 +26,7 @@ CASES = [
     ("misspelt setting", {"rules": rules(max_char=1)}, [], "x", 2),
     ("limit given as text", {"rules": rules(max_chars="100")}, [], "x", 2),
     ("banned pattern is not a regex", {"rules": '{"platforms": {"x": {}}, "banned_patterns": ["("]}'}, [], "x", 2),
+    ("the same setting twice", {"rules": '{"platforms": {"x": {"max_chars": 5, "max_chars": 100}}}'}, [], "x", 2),
     ("caption file missing", {"caption": None}, [], "x", 2),
     ("caption is not UTF-8", {"caption": b"\xff\xfe\xfa"}, [], "x", 2),
     ("caption is empty", {"caption": "  \n"}, [], "x", 1),
@@ -32,6 +37,12 @@ CASES = [
     ("approvals file is not JSON", {"approvals": "APPROVE"}, ["--approvals", "{approvals}"], "x", 2),
     ("approval row is not an object", {"approvals": '"APPROVE"'}, ["--approvals", "{approvals}"], "x", 2),
     ("approval without a caption hash", {"approvals": '{"platform": "x", "verdict": "APPROVE"}'}, ["--approvals", "{approvals}"], "x", 1),
+    ("the same key twice in an approval row", {"approvals": '{"verdict": "REJECT", ' + APPROVED[1:]}, ["--approvals", "{approvals}"], "x", 2),
+    ("REJECT after the APPROVE, with other keys", {"approvals": APPROVED + '{"caption_sha": "%s", "verdict": "REJECT"}' % SHA.upper()},
+     ["--approvals", "{approvals}"], "x", 1),
+    ("REJECT for a platform that is not in the rules", {"approvals": APPROVED + '{"platform": "all", "caption_sha": "%s", "verdict": "REJECT"}' % SHA},
+     ["--approvals", "{approvals}"], "x", 2),
+    ("REJECT that names no text", {"approvals": APPROVED + '{"platform": "x", "verdict": "REJECT"}'}, ["--approvals", "{approvals}"], "x", 2),
     ("empty --approvals value", {}, ["--approvals", ""], "x", 2),
     ("empty --first-comment value", {}, ["--first-comment", ""], "x", 2),
     ("empty --receipts value", {}, ["--receipts", ""], "x", 2),
@@ -58,6 +69,7 @@ def run(files, extra, platform):
 class FailClosed(unittest.TestCase):
     def test_the_plain_case_passes(self):
         self.assertEqual(run({}, [], "x")[0], 0)
+        self.assertEqual(run({"approvals": APPROVED}, ["--approvals", "{approvals}"], "x")[0], 0)
 
     def test_no_case_passes_and_each_ends_as_documented(self):
         for name, files, extra, platform, want in CASES:

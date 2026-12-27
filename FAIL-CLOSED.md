@@ -15,6 +15,7 @@ python -m unittest discover -s tests -p test_failclosed.py
 | misspelt setting | 2 |
 | limit given as text | 2 |
 | banned pattern is not a regex | 2 |
+| the same setting twice | 2 |
 | caption file missing | 2 |
 | caption is not UTF-8 | 2 |
 | caption is empty | 1 |
@@ -25,6 +26,10 @@ python -m unittest discover -s tests -p test_failclosed.py
 | approvals file is not JSON | 2 |
 | approval row is not an object | 2 |
 | approval without a caption hash | 1 |
+| the same key twice in an approval row | 2 |
+| REJECT after the APPROVE, with other keys | 1 |
+| REJECT for a platform that is not in the rules | 2 |
+| REJECT that names no text | 2 |
 | empty --approvals value | 2 |
 | empty --first-comment value | 2 |
 | empty --receipts value | 2 |
