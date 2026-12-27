@@ -37,12 +37,15 @@ python -m unittest discover -s tests -p test_failclosed.py
 
 What this does not show: that a publisher calls the gate, or obeys its exit code. `examples/dry_run_publisher.py` shows one that does; it posts nothing. A program that ignores a non-zero exit is not stopped by postgate. Other ways an input can be wrong may exist.
 
-## When the gate's own checks stopped a change
+## Test runs that did not succeed
 
-Four test runs on pull request branches failed between 2026-12-23 and 2026-12-24, before those changes were merged. Read from the run logs:
+Between the first test run on 2026-12-22 and 2026-12-27, six test runs did not succeed, and two succeeded only at the second attempt. Four of the six stopped a change on its pull request, before it was merged. Read from the run logs:
 
-| Run | Branch | What stopped it |
+| Run | Branch | Why |
 |---|---|---|
+| 51082680607 | `improve-20261222` | No test failed. The Linux machine had no Python 3.9, so that job failed. The macOS job got no machine and ended as cancelled. |
+| 51083121947 and 51097900982 | `improve-20261222` | Success, but only at the second attempt. At the first, the macOS job got no machine. |
+| 51102537496 | `main` | No test failed. The macOS job got no machine and ended as cancelled. The job was then removed. |
 | 51250727758 | `lead/loop-c4-20261222` | Real push tests: `tools/hooks/pre-push` was not executable on Linux, so git ignored the hook. See the note in DEFECTS.md. |
 | 51463216410 | `cycle7-empty-option` | The revert check: the test listed for `empty-option-skips-check` failed for a different reason than the defect, so it proved nothing yet. |
 | 51464711149 | `cycle7-empty-option` | The guarantee check: with `unknown-setting` taken out, the test failed at another line than the one declared. |

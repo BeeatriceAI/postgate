@@ -6,4 +6,4 @@ Where to check this:
 
 - Pull requests and their CI runs: the repository's pull request list and Actions tab. `git log --first-parent origin/main` lists what went into `main`: since 2026-12-22 each entry names its pull request.
 - Review findings and the audit: [DEFECTS.md](DEFECTS.md).
-- Not checkable from this repository, and stated by the owner at the first release on 2026-12-04: a person reviews a release before it is published, and no part of the code was copied from other projects.
+- Not checkable from this repository, and stated by the owner with the first published code on 2026-12-04: a person reviews a release before it is published, and no part of the code was copied from other projects.
