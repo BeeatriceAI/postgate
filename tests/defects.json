@@ -100,10 +100,10 @@
   "undo": [
    {
     "fixed": [
-     "    seen = [body, plain(body), plain(body, blank=\"\")]"
+     "        seen = [text, plain(text), plain(text, blank=\"\")]"
     ],
     "before": [
-     "    seen = [body]"
+     "        seen = [text]"
     ]
    }
   ]
@@ -278,7 +278,7 @@
   "undo": [
    {
     "fixed": [
-     "    seen += [\" \".join(re.sub(r\"[*_`~]\", \"\", t).split()) for t in seen[1:]]    # markdown marks",
+     "        seen += [\" \".join(re.sub(r\"[*_`~]\", \"\", t).split()) for t in seen[1:]]    # markdown marks",
      ""
     ],
     "before": [
@@ -488,10 +488,10 @@
   "undo": [
    {
     "fixed": [
-     "for form in (pat, widened(pat)) for t in seen"
+     "for form in (p, widened(p)) for t in seen"
     ],
     "before": [
-     "for form in (pat,) for t in seen"
+     "for form in (p,) for t in seen"
     ]
    }
   ]

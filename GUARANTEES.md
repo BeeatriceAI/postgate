@@ -8,6 +8,7 @@ Check it yourself: `python -m unittest discover -s tests -p test_guarantees.py`.
 |---|---|---|
 | too-long | A caption over the platform limit is refused. | `test_postgate.T.test_too_long` |
 | banned-wording | A banned pattern found in the text refuses it. | `test_postgate.T.test_banned` |
+| quotes-and-dashes | A banned phrase is found if the text has curly quotes, another dash, a control character or separate accents where the pattern has the plain sign. | `test_regressions.QuotesAndDashes.test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found` |
 | approval-binds-the-text | An approval counts only for the exact caption it names. | `test_postgate.T.test_approval_bound_to_caption` |
 | later-verdict-wins | A later verdict for the same text replaces an earlier one. | `test_regressions.Approval.test_later_reject_beats_an_earlier_approve` |
 | reject-cancels | A `REJECT` for this text after its `APPROVE` refuses it, also if the `REJECT` leaves out the platform or the first comment or writes the hash in capitals. | `test_regressions.ARejectCounts.test_a_reject_that_names_the_post_in_another_way_cancels` |

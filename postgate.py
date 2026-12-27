@@ -114,6 +114,15 @@ def plain(text: str, blank: str = " ") -> str:
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
 
 
+_SIGNS = dict([(ord(c), "'") for c in "\u2018\u2019\u201b\u02bc\u2032\u00b4"] + [(ord(c), '"') for c in "\u201c\u201d\u201e\u201f\u2033"]
+              + [(ord(c), "-") for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58"])
+
+
+def typed(text: str) -> str:
+    """Text as typed on a plain keyboard: straight quotes, "-" for every dash, no control characters."""
+    return "".join(c for c in text.translate(_SIGNS) if c.isspace() or unicodedata.category(c) != "Cc")
+
+
 def plain_words(line: str) -> list[str]:
     """The words of a line: no tags, and nothing that is only an emoji or a symbol. Keycaps and
     symbols are dropped before NFKC, which would turn some of them into digits or letters."""
@@ -224,6 +233,20 @@ def widened(pattern: str) -> str:
     return "".join(out)
 
 
+def spellings(pattern: str) -> list[str]:
+    """The pattern; with accents joined to their letters; and with a curly apostrophe between two letters
+    made straight. Other signs in it stay: a rule against the long dash must not become one against "-"."""
+    joined = unicodedata.normalize("NFC", pattern)
+    out = [pattern]
+    for form in (joined, re.sub("(?<=[^\\W\\d_])[\u2019\u02bc](?=[^\\W\\d_])", "'", joined)):
+        try:
+            re.compile(form)
+        except re.error:                                # joined over a regex sign; the pattern itself is still searched
+            continue
+        out.append(form)
+    return list(dict.fromkeys(out))
+
+
 def check(platform: str, caption: str, rules: dict, first_comment: str = "",
           approvals: list[dict] | None = None, require_approval: bool = False) -> list[str]:
     validate_rules(rules)
@@ -249,10 +272,18 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
     if len(plain_words(first_line)) < need_words:
         problems.append("line 1 must state the subject in %d+ plain words before tags" % need_words)
     body = caption + "\n" + first_comment
-    seen = [body, plain(body), plain(body, blank="")]
-    seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
+
+    def forms(text):
+        seen = [text, plain(text), plain(text, blank="")]
+        seen += [" ".join(re.sub(r"[*_`~]", "", t).split()) for t in seen[1:]]    # markdown marks
+        return seen
+
+    as_written, as_typed = forms(body), forms(typed(body))
     for pat in rules.get("banned_patterns", []):
-        if any(re.search(form, t, re.I) for form in (pat, widened(pat)) for t in seen):
+        # a pattern without letters or digits is about a sign, such as a straight quote: only the text as written counts
+        about_words = any(c.isalnum() for c in re.sub(r"\\.|\{[\d,]*\}", "", pat))
+        seen = list(dict.fromkeys(as_written + (as_typed if about_words else [])))
+        if any(re.search(form, t, re.I) for p in spellings(pat) for form in (p, widened(p)) for t in seen):
             problems.append("banned wording: %s" % pat)
     kws = rules.get("keywords", {}).get(p, [])
     need_kw = r.get("min_keywords", 0)

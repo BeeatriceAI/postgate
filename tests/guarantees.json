@@ -36,6 +36,24 @@
   "fails_at": "self.assertTrue(any(\"banned\" in x"
  },
  {
+  "id": "quotes-and-dashes",
+  "guarantee": "A banned phrase is found if the text has curly quotes, another dash, a control character or separate accents where the pattern has the plain sign.",
+  "file": "postgate.py",
+  "test": "test_regressions.QuotesAndDashes.test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found",
+  "fails_with": "False is not true",
+  "fails_at": "self.assertTrue(banned(pattern, text), ascii((pattern, text)))",
+  "undo": [
+   {
+    "fixed": [
+     "(as_typed if about_words else [])"
+    ],
+    "before": [
+     "[]"
+    ]
+   }
+  ]
+ },
+ {
   "id": "approval-binds-the-text",
   "guarantee": "An approval counts only for the exact caption it names.",
   "file": "postgate.py",

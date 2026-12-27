@@ -365,5 +365,38 @@ class RepeatedKeys(unittest.TestCase):
         self.assertEqual(self.run_cli(rules=rules)[0], 0)
 
 
+class QuotesAndDashes(unittest.TestCase):
+    """2026-12-27 audit: phones, word processors and language models write curly apostrophes and other dashes."""
+    ACUTE = "garant\u00eda total"
+    SPLIT = "garanti\u0301a total"                 # the same text, the accent as a character of its own
+
+    def test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found(self):
+        for pattern, text in ((self.SPLIT, self.ACUTE), (r"\bclick the link\b", "click the li\x08nk"),
+                              (r"\bclick the link\b", "click \x08 the link"),
+                              ("\\bdon\u2019t miss out\\b", "Don't miss out"),
+                              ('the "best" price', "the \u201cbest\u201d price"),
+                              (r"\bmust-have\b", "a must\u2011have deal"), (r"\bmust-have\b", "a must\u2013have deal"),
+                              (r"\bmust-have\b", "a **must**\u2212have deal"), (r"\bdon't miss out\b", "Don\u00b4t miss out"),
+                              (r"\bdon't miss out\b", "Don\u2019t miss out today")):      # the history check reads the last
+            with self.subTest(ascii(text), pattern=ascii(pattern)):
+                self.assertTrue(banned(pattern, text), ascii((pattern, text)))
+
+    def test_what_was_found_before_is_still_found(self):
+        for pattern, text in ((r"\bdon't miss out\b", "don't miss out"), ("don\u2019t", "Don\u2019t"), (self.ACUTE, self.SPLIT),
+                              ("\u2014", "good \u2014 or not"), ("[\u201c\u201d]", "a \u201cword\u201d"), ("\x08", "a\x08b"),
+                              ("a\nb", "a\nb"), ("b$", "a\nb")):
+            self.assertTrue(banned(pattern, text), ascii((pattern, text)))
+
+    def test_a_rule_about_the_sign_itself_is_judged_as_before(self):
+        for pattern, text in (("\u2014", "A must-have deal"), ("[a\u2013z]{4}", "good caption"), ("[\\w.\u2014,]+!", "well - done"),
+                              ("'", "it\u2019s here"), (r"\s-\s", "good \u2014 or not"), ('"', "a \u201cword\u201d"), ("\u2019", "it's here")):
+            self.assertFalse(banned(pattern, text), ascii((pattern, text)))
+
+    def test_a_pattern_that_only_normalising_would_break_does_not_let_the_text_pass(self):
+        rules = {"platforms": {"x": {}}, "banned_patterns": ["(?<=\u0338)x"]}    # NFC joins = and U+0338
+        self.assertEqual(pg.check("x", "good caption", rules), [])
+        self.assertNotEqual(pg.check("x", "a\u0338x", rules), [])
+
+
 if __name__ == "__main__":
     unittest.main()
