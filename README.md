@@ -92,7 +92,8 @@ None claimed. This is a rule checker; its value is that the rules run every time
 - A bare domain with an ending outside the list above is counted by its typed length. Markdown links and other markup are not parsed; only the marks `* _ ~` and backtick are removed before the banned-wording check. Removing them can also reject text that was fine (`2*3` matches a pattern for `23`).
 - Hashtags are counted as before: a `#fragment` after a bare domain (`a.com/#install`) still counts as a tag.
 - The lock on the receipts file holds only between copies of postgate that have it (not 0.2.0 or older) and only where the drive supports file locks. We test it on local disks on Windows and Linux, not on network drives or macOS. Another program that writes to the same file is not kept out.
-- Known and not fixed yet: a link ends only at white space, so with `url_weight` set, text directly behind a link (usual in Japanese and Chinese) counts as part of it, and a caption over the limit can pass.
+- With `url_weight` set, a link ends at the first character that is not plain ASCII. Plain ASCII text directly behind a link still counts as part of it. A link with accented or Cyrillic letters in its path counts longer than the weight, so a caption that a platform would take can be refused.
+- On an output that cannot show a letter of a reason (Japanese on some Windows consoles), the letter is printed as `\uXXXX`.
 - A receipt says what was checked and with which rules file. It is not signed and can be edited.
 - The example limits and hashtag ranges are examples: platforms change them, and X counts weighted characters, not simply code points. The check is deliberately simple and errs by using raw length when no weight is set.
 - It checks form, not truth, tone or policy compliance. It does not know about platform AI-disclosure labels, links previews or media rules.
