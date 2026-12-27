@@ -27,7 +27,7 @@ Put it in front of whatever posts for you: `postgate --rules rules.json --platfo
 |---|---|
 | 0 | every rule passed |
 | 1 | at least one rule failed; every reason is printed |
-| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, receipt could not be written |
+| 2 | the check could not run: unreadable file, broken JSON, unknown or wrong setting in the rules, the same key twice, receipt could not be written |
 
 The test suite runs the commands above and compares the output.
 
@@ -43,7 +43,7 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 - Keyword coverage, whole words only: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
 - Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`. A `REJECT` does not have to be exact: a key that is left out fits any post, letter case does not count, and a shortened sha is enough. One that names no text at all is an error (exit 2), not skipped.
 - Optional receipts JSONL: id, platform, sha, time (UTC), `rules_sha` (sha256 of the rules file as read), version, pass, problems. If the receipt cannot be written, the gate does not pass.
-- A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. Keys that start with `_` are notes.
+- A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. So is a rules or approvals file with the same key twice in one object, because JSON would keep only the last. Keys that start with `_` are notes and may repeat.
 
 ## Install
 

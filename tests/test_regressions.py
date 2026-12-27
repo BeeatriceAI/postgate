@@ -334,5 +334,36 @@ class ARejectCounts(unittest.TestCase):
                 self.assertNotEqual(self.gate(self.reject(verdict="APPROVE", **change)), [])
 
 
+class RepeatedKeys(unittest.TestCase):
+    """2026-12-27 audit: JSON keeps the last of two equal keys, so a rule or a REJECT vanished without a word."""
+    run_cli, put, setUp = Cli.run_cli, Cli.put, Cli.setUp
+
+    def test_a_repeated_key_is_an_error_not_a_lost_rule(self):
+        cap = self.put("c.txt", "guaranteed results " * 30)
+        for key, rules in (("banned_patterns", '{"platforms": {"x": {}}, "banned_patterns": ["guaranteed"], "banned_patterns": ["other"]}'),
+                           ("max_chars", '{"platforms": {"x": {"max_chars": 280, "max_chars": 2800}}}'),
+                           ("x", '{"platforms": {"x": {"max_chars": 280}, "x": {"hashtags": [0, 3]}}}')):
+            with self.subTest(key):
+                rc, out = self.run_cli(caption=cap, rules=self.put("r.json", rules))
+                self.assertNotIn("GATE PASS", out)
+                self.assertEqual(rc, 2, out)
+                self.assertIn("%r is there more than once" % key, out)
+
+    def test_a_platform_repeated_in_capitals_is_an_error(self):
+        """The gate looks up "x", so the limit under "X" would never run."""
+        with self.assertRaises(pg.ConfigError):
+            pg.check("x", GOOD, {"platforms": {"X": {"max_chars": 5}, "x": {}}})
+
+    def test_a_repeated_verdict_is_an_error_not_an_approval(self):
+        row = json.dumps(approve(GOOD, verdict="REJECT"))[:-1] + ', "verdict": "APPROVE"}\n'
+        rc, out = self.run_cli("--approvals", self.put("a.jsonl", row))
+        self.assertNotIn("GATE PASS", out)
+        self.assertEqual(rc, 2, out)
+
+    def test_notes_may_repeat(self):
+        rules = self.put("r.json", '{"_note": "one", "_note": "two", "platforms": {"x": {"_note": "a", "_note": "b"}}}')
+        self.assertEqual(self.run_cli(rules=rules)[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

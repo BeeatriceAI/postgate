@@ -59,6 +59,15 @@ def _strings(v) -> bool:
     return isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)
 
 
+def _no_repeats(pairs):
+    """json.loads keeps the last of two equal keys, so a rule or a REJECT could vanish. Notes may repeat."""
+    seen = set()
+    for key, _ in pairs:
+        _need(key not in seen or key.startswith("_"), "%r is there more than once in one JSON object" % key)
+        seen.add(key)
+    return dict(pairs)
+
+
 def validate_rules(rules) -> None:
     """Refuse a rules file with an unknown or wrong setting: a misspelt rule is a rule that never
     runs. Keys that start with "_" are notes."""
@@ -78,6 +87,7 @@ def validate_rules(rules) -> None:
             raise ConfigError("banned pattern %r is not a valid regex: %s" % (pat, e))
     kws = rules.get("keywords", {})
     _need(isinstance(kws, dict) and all(_strings(v) for v in kws.values()), "keywords must map a platform to a list of strings")
+    _need(len({p.lower() for p in rules["platforms"]}) == len(rules["platforms"]), "two platforms differ only in letter case")
     for name, r in rules["platforms"].items():
         known(r, PLATFORM_KEYS, "platform %r" % name)
         for k in ("max_chars", "url_weight", "min_keywords"):
@@ -291,12 +301,12 @@ def _run(argv) -> int:
     for flag, value in (("--first-comment", ns.first_comment), ("--approvals", ns.approvals), ("--receipts", ns.receipts)):
         _need(value is None or value.strip(), "%s was given an empty value" % flag)
     rules_bytes = pathlib.Path(ns.rules).read_bytes()     # read once: the hash is of what was applied
-    rules = json.loads(rules_bytes.decode("utf-8-sig"))
+    rules = json.loads(rules_bytes.decode("utf-8-sig"), object_pairs_hook=_no_repeats)
     cap = _text(ns.caption)
     fc = _text(ns.first_comment) if ns.first_comment else ""
     appr = None
     if ns.approvals and pathlib.Path(ns.approvals).exists():
-        appr = [json.loads(x) for x in _text(ns.approvals).split("\n") if x.strip()]
+        appr = [json.loads(x, object_pairs_hook=_no_repeats) for x in _text(ns.approvals).split("\n") if x.strip()]
     probs = check(ns.platform, cap, rules, fc, appr, require_approval=bool(ns.approvals))
     rid = hashlib.sha256((ns.platform + cap + fc).encode()).hexdigest()[:12]
     if ns.receipts:
