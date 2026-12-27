@@ -36,7 +36,7 @@ class Approval(unittest.TestCase):
 
 
     def test_two_captions_with_the_same_short_id_do_not_share_an_approval(self):
-        # found by brute force in under a minute: the first 12 characters of both sha256 values are equal
+        # found by brute force: the first 12 characters of both sha256 values are equal
         a = "Built in public: how we test every caption before posting, note 7422943 #ai #dev"
         b = "Built in public: totally different and never reviewed text, note 9201620 #ai #dev"
         self.assertEqual(pg.caption_sha(a)[:12], pg.caption_sha(b)[:12])
