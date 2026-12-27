@@ -34,6 +34,7 @@ Real defects of this repository, each with the commit that fixed it and the test
 | quotes-and-dashes | A curly apostrophe or quote, another dash, a control character or separate accents hid a banned phrase. | `3aa5d3d` | `test_regressions.QuotesAndDashes.test_a_banned_phrase_with_other_quotes_dashes_or_accents_is_found` |
 | repeated-key | A key that was there twice in the rules or approvals file replaced the first one, so a limit, a banned phrase or a `REJECT` was lost and the gate passed. | `7040fc1` | `test_regressions.RepeatedKeys.test_a_repeated_key_is_an_error_not_a_lost_rule` |
 | receipts-overwritten | On Windows, gates that ran at the same time could write their receipts over each other: `GATE PASS`, and no receipt. | `8927dd0` | `test_regressions.ReceiptsAtTheSameTime.test_a_gate_waits_until_the_other_one_has_written_its_receipt` |
+| reject-for-unknown-platform | The fix for reject-with-other-keys still skipped a `REJECT` for this text without a word if its platform was not in the rules (`all`, `twitter`, a typo). (review) | `12d16a9` | `test_regressions.ARejectCounts.test_a_reject_for_a_platform_that_is_not_in_the_rules_is_an_error` |
 
 One more defect is not in the table, because it is a file mode and not a text: `tools/hooks/pre-push` was not marked as executable, so on Linux git ignored the hook after the `cp` in the README and pushed without a check (macOS not tried). Found on 2026-12-22 by the first test that makes a real `git push`; the three tests `test_the_hook_...` in `tests/test_commit_email_check.py` fail on Linux without the mode.
 
@@ -46,9 +47,10 @@ python tools/revert_check.py --history   # use the file from git before and at e
 
 For every row the named test has to fail without the fix, with the expected message, and pass with it. The test suite runs the first command; CI also runs the second. The undone passages are in `tests/defects.json`; they bring the old behaviour back, but are not always the old code word for word. The second command uses the real old file.
 
-The four rows from `reject-with-other-keys` to `receipts-overwritten` come from an audit on 2026-12-27. What these fixes do not cover:
+The five rows from `reject-with-other-keys` to `reject-for-unknown-platform` come from an audit on 2026-12-27. What these fixes do not cover:
 
 - `reject-with-other-keys`: a `REJECT` whose hash is not the one the gate prints, such as the hash of a file that ends with a newline, is still taken for another text.
+- `reject-for-unknown-platform`: Python code that calls `approval_problems()` directly has to pass the known platforms; without them such a row is still skipped. A typo that is the name of another platform in the rules cannot be noticed.
 - `quotes-and-dashes`: other signs, look-alike letters and a phrase without its apostrophe or hyphen still get through; see the limits in the README.
 - `repeated-key`: only the two files the command line reads are checked. Python code that calls `check()` with its own dictionaries has to look for itself.
 - `receipts-overwritten`: older copies of postgate, other programs, network drives and macOS. The test shows that a gate waits for its turn. `test_every_pass_of_gates_run_at_the_same_time_has_its_receipt` runs four processes at once; on Windows a second test takes the lock away and checks that receipts are then lost. On Linux that is not tested, because the system itself appends one line after the other there.

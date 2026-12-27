@@ -619,5 +619,24 @@
     ]
    }
   ]
+ },
+ {
+  "id": "reject-for-unknown-platform",
+  "fixed": "2026-12-27",
+  "commit": "12d16a9",
+  "file": "postgate.py",
+  "what": "The fix for reject-with-other-keys still skipped a `REJECT` for this text without a word if its platform was not in the rules (`all`, `twitter`, a typo). (review)",
+  "test": "test_regressions.ARejectCounts.test_a_reject_for_a_platform_that_is_not_in_the_rules_is_an_error",
+  "fails_with": "the REJECT was skipped",
+  "undo": [
+   {
+    "fixed": [
+     "(known is None or where in known)"
+    ],
+    "before": [
+     "True"
+    ]
+   }
+  ]
  }
 ]
