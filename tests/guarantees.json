@@ -72,6 +72,24 @@
   "fails_at": "self.assertEqual(self.gate([approve(GOOD, verdict=\"REJECT\"), approve(GOOD)]), [])"
  },
  {
+  "id": "reject-cancels",
+  "guarantee": "A `REJECT` for this text after its `APPROVE` refuses it, also if the `REJECT` leaves out the platform or the first comment or writes the hash in capitals.",
+  "file": "postgate.py",
+  "test": "test_regressions.ARejectCounts.test_a_reject_that_names_the_post_in_another_way_cancels",
+  "fails_with": "[] == []",
+  "fails_at": "self.assertNotEqual(self.gate(yes, self.reject(**change)), [], change)",
+  "undo": [
+   {
+    "fixed": [
+     "            if _cancels(a, platform, want, want_fc):"
+    ],
+    "before": [
+     "            if False:"
+    ]
+   }
+  ]
+ },
+ {
   "id": "unknown-setting",
   "guarantee": "A misspelt setting in the rules file is an error; it is not ignored.",
   "file": "postgate.py",

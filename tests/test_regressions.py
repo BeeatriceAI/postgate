@@ -281,5 +281,58 @@ class NoSpacesBetweenWords(unittest.TestCase):
         self.assertFalse(banned(r"[\b]\u5132", "\u3053\u5132"))                       # a backspace character
 
 
+class ARejectCounts(unittest.TestCase):
+    """2026-12-27 audit: a later REJECT was skipped without a word unless its keys were exactly those of the
+    APPROVE, and the gate passed."""
+    FC = "Repo link in bio."
+    ROW = {"platform": "x", "caption_sha": pg.caption_sha(GOOD), "first_comment_sha": pg.caption_sha(FC)}
+
+    def gate(self, *rows, fc=FC):
+        return pg.check("x", GOOD, RULES, first_comment=fc, approvals=list(rows), require_approval=True)
+
+    def reject(self, **change):
+        """The keys of the APPROVE with this change; None leaves the key out."""
+        return {k: v for k, v in {**self.ROW, "verdict": "REJECT", **change}.items() if v is not None}
+
+    def test_a_reject_that_names_the_post_in_another_way_cancels(self):
+        yes = dict(self.ROW, verdict="APPROVE")
+        self.assertEqual(self.gate(yes), [])
+        cap, fc = self.ROW["caption_sha"], self.ROW["first_comment_sha"]
+        for change in ({}, {"platform": None}, {"platform": ""}, {"platform": " X "}, {"caption_sha": cap.upper()},
+                       {"caption_sha": " %s\n" % cap}, {"caption_sha": cap[:12]}, {"first_comment_sha": fc.upper()},
+                       {"caption_sha": None}, {"first_comment_sha": ""}, {"verdict": "rejected"}, {"verdict": None},
+                       {"first_comment_sha": None}):                        # the history check reads the last
+            with self.subTest(change):
+                self.assertNotEqual(self.gate(yes, self.reject(**change)), [], change)
+                self.assertEqual(self.gate(yes, self.reject(**change), yes), [])         # approved again after it
+
+    def test_a_reject_of_another_post_does_not_cancel(self):
+        yes = dict(self.ROW, verdict="APPROVE")
+        other = pg.caption_sha("another text")
+        for change in ({"platform": "threads"}, {"caption_sha": other}, {"caption_sha": other[:12]}, {"first_comment_sha": other},
+                       {"caption_sha": other, "first_comment_sha": None}):
+            with self.subTest(change):
+                self.assertEqual(self.gate(yes, self.reject(**change)), [])
+        alone = dict(yes)
+        del alone["first_comment_sha"]
+        self.assertEqual(self.gate(alone, self.reject(), fc=""), [])       # rejected with a comment, posted without
+        self.assertNotEqual(self.gate(alone, self.reject(first_comment_sha=None), fc=""), [])
+
+    def test_a_reject_that_names_no_text_is_an_error_not_a_pass(self):
+        yes = dict(self.ROW, verdict="APPROVE")
+        for change in ({"caption_sha": None, "first_comment_sha": None}, {"caption_sha": "see above"},
+                       {"caption_sha": 7}, {"platform": ["x"]}, {"caption_sha": "", "first_comment_sha": "abc"}):
+            with self.subTest(change), self.assertRaises(pg.ConfigError):
+                self.gate(yes, self.reject(**change))
+        note = {"_note": "reviewed on Monday"}                              # no verdict, no text: only a note
+        self.assertEqual(self.gate(note, yes, note), [])
+        self.assertEqual(self.gate(yes, {"platform": "threads", "verdict": "REJECT"}), [])
+
+    def test_only_an_exact_approve_approves(self):
+        for change in ({"platform": None}, {"caption_sha": self.ROW["caption_sha"].upper()}, {"first_comment_sha": None}):
+            with self.subTest(change):
+                self.assertNotEqual(self.gate(self.reject(verdict="APPROVE", **change)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

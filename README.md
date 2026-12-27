@@ -41,7 +41,7 @@ Captions get edited at the last minute: a link pushes X over the limit, tags go 
 - Line 1 must state the subject in N plain words before any tag. A word needs at least one letter or digit, so emoji (keycaps included) and dashes do not count.
 - Banned patterns (regex) over caption plus first comment, also with invisible characters removed, blank-looking letters read as spaces or removed, full-width letters folded, line breaks read as spaces and the markdown marks `* _ ~` and backtick removed. `\b` in a pattern also counts as true next to a Thai, Lao, Burmese, Khmer, Japanese or Chinese letter, because these scripts have no spaces between words.
 - Keyword coverage, whole words only: at least N phrases from your list, with simple inflection tolerance (`built in public` matches `build in public`).
-- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`.
+- Optional approval binding: an approvals JSONL names `platform`, `caption_sha` (the full sha256 of the caption, as the gate prints it) and `verdict: APPROVE`. A first comment needs its own `first_comment_sha` in the same row. Any edit voids the approval, except white space added or removed at the two ends. A shortened sha, as version 0.1.0 used it, is refused with a message. The last matching row wins, so a later `REJECT` cancels an `APPROVE`. A `REJECT` does not have to be exact: a key that is left out fits any post, letter case does not count, and a shortened sha is enough. One that names no text at all is an error (exit 2), not skipped.
 - Optional receipts JSONL: id, platform, sha, time (UTC), `rules_sha` (sha256 of the rules file as read), version, pass, problems. If the receipt cannot be written, the gate does not pass.
 - A rules file with an unknown setting is refused, so a misspelt rule cannot be skipped without notice. Keys that start with `_` are notes.
 
@@ -98,6 +98,7 @@ None claimed. This is a rule checker; its value is that the rules run every time
 - Korean endings are attached to the word: leave out the last `\b` to find them. In Hindi and other scripts with vowel signs, `\b` after such a sign does not match; leave it out there too.
 - Keyword inflection is simple and English only.
 - Look-alike letters from other alphabets (a Cyrillic letter inside a Latin word) are not folded, so a banned phrase written that way gets through.
+- A `REJECT` is matched by the sha that the gate prints. The hash of the caption file (`sha256sum`, `Get-FileHash`) is a different one if the file ends with a newline or starts with a byte order mark, so a `REJECT` with it is taken for another caption and cancels nothing.
 - It cannot verify that an approval came from a real reviewer; it only checks the file names this exact caption.
 
 ## Honest comparison

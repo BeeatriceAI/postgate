@@ -9,6 +9,10 @@ RULES = {"platforms": {"x": {"max_chars": 100}}}
 CAPTION = "we built a small gate today"
 
 
+SHA = pg.caption_sha(CAPTION)
+APPROVED = json.dumps({"platform": "x", "caption_sha": SHA, "verdict": "APPROVE"}) + "\n"
+
+
 def rules(**platform):
     return json.dumps({"platforms": {"x": platform}})
 
@@ -32,6 +36,9 @@ CASES = [
     ("approvals file is not JSON", {"approvals": "APPROVE"}, ["--approvals", "{approvals}"], "x", 2),
     ("approval row is not an object", {"approvals": '"APPROVE"'}, ["--approvals", "{approvals}"], "x", 2),
     ("approval without a caption hash", {"approvals": '{"platform": "x", "verdict": "APPROVE"}'}, ["--approvals", "{approvals}"], "x", 1),
+    ("REJECT after the APPROVE, with other keys", {"approvals": APPROVED + '{"caption_sha": "%s", "verdict": "REJECT"}' % SHA.upper()},
+     ["--approvals", "{approvals}"], "x", 1),
+    ("REJECT that names no text", {"approvals": APPROVED + '{"platform": "x", "verdict": "REJECT"}'}, ["--approvals", "{approvals}"], "x", 2),
     ("empty --approvals value", {}, ["--approvals", ""], "x", 2),
     ("empty --first-comment value", {}, ["--first-comment", ""], "x", 2),
     ("empty --receipts value", {}, ["--receipts", ""], "x", 2),
@@ -58,6 +65,7 @@ def run(files, extra, platform):
 class FailClosed(unittest.TestCase):
     def test_the_plain_case_passes(self):
         self.assertEqual(run({}, [], "x")[0], 0)
+        self.assertEqual(run({"approvals": APPROVED}, ["--approvals", "{approvals}"], "x")[0], 0)
 
     def test_no_case_passes_and_each_ends_as_documented(self):
         for name, files, extra, platform, want in CASES:

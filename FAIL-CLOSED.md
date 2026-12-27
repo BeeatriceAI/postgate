@@ -25,6 +25,8 @@ python -m unittest discover -s tests -p test_failclosed.py
 | approvals file is not JSON | 2 |
 | approval row is not an object | 2 |
 | approval without a caption hash | 1 |
+| REJECT after the APPROVE, with other keys | 1 |
+| REJECT that names no text | 2 |
 | empty --approvals value | 2 |
 | empty --first-comment value | 2 |
 | empty --receipts value | 2 |

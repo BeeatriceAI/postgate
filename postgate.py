@@ -146,6 +146,22 @@ def _shortened(got, want) -> bool:
     return got == want or (isinstance(got, str) and isinstance(want, str) and len(got) >= 8 and want.startswith(got))
 
 
+def _cancels(row: dict, platform: str, want: str, want_fc: str | None) -> bool:
+    """For a row that is not an APPROVE, such as REJECT: true if nothing in it points to another post.
+    A key that is left out or empty fits any post, letter case does not count, and a shortened sha is
+    enough. A verdict that names no text it could be compared with is an error, never skipped."""
+    names = [row.get(k) for k in ("platform", "caption_sha", "first_comment_sha")]
+    where, *shas = [("" if v is None else str(v)).strip().lower() for v in names]
+    if where not in ("", platform) and isinstance(names[0], str):
+        return False
+    given = [(sha, own) for sha, own in zip(shas, (want, want_fc)) if sha]
+    if where not in ("", platform) or not given or not all(re.fullmatch("[0-9a-f]{8,64}", sha) for sha, _ in given):
+        _need(not row.get("verdict"), "an approvals row with the verdict %r does not say which text it is for: it needs the "
+              "platform as text and the sha256 of the caption or of the first comment" % row.get("verdict"))
+        return False
+    return all(own is not None and own.startswith(sha) for sha, own in given)
+
+
 def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "") -> list[str]:
     if approvals is None:
         return ["no reviewer approval supplied for this exact caption"]
@@ -154,6 +170,10 @@ def approval_problems(platform: str, caption: str, approvals: list[dict] | None,
     verdict = None
     for a in approvals:                 # in file order: a later verdict replaces an earlier one
         _need(isinstance(a, dict), "every approval row must be a JSON object")
+        if str(a.get("verdict", "")).upper() != "APPROVE":     # only an APPROVE has to name everything exactly
+            if _cancels(a, platform, want, want_fc):
+                verdict = str(a.get("verdict") or "").upper()
+            continue
         if str(a.get("platform", "")).lower() != platform:
             continue
         got = (a.get("caption_sha"), a.get("first_comment_sha"))
