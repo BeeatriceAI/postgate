@@ -237,7 +237,7 @@ class Cycle2Review(unittest.TestCase):
             self.assertEqual(pg.check("x", line + " #opensource\nlocal llm", RULES), [], line)
 
     def test_changed_rules_do_not_carry_the_released_version(self):
-        self.assertEqual(pg.__version__, "0.3.0.dev0")
+        self.assertEqual(pg.__version__, "0.3.0")
         with open(os.path.join(HERE, "..", "pyproject.toml"), encoding="utf-8") as f:
             self.assertIn('version = "%s"' % pg.__version__, f.read())
 
