@@ -10,7 +10,7 @@ It is for people whose posts are published by a script or by an AI agent, and wh
 It never posts anything, and it makes no network request. It does not judge whether a caption is true, kind, or allowed by a platform, and it cannot tell who wrote an approval.
 
 <!-- facts: written by tools/facts.py, do not edit by hand -->
-**Facts**, written by `python tools/facts.py` and checked by the tests: 125 tests; CI measures 98% line and branch coverage of `postgate.py` on Linux with Python 3.14 and fails under 97%; CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0 on 2026-12-22; `main` is 0.3.0.dev0, not released; 33 defects listed, 12 guarantees and 26 refused cases, each held by a test; no dependencies, Python 3.9 or newer
+**Facts**, written by `python tools/facts.py` and checked by the tests: 129 tests; CI measures 98% line and branch coverage of `postgate.py` on Linux with Python 3.14 and fails under 97%; CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0 on 2026-12-22; `main` is 0.3.0.dev0, not released; 33 defects listed, 12 guarantees and 26 refused cases, each held by a test; no dependencies, Python 3.9 or newer
 <!-- /facts -->
 
 ## Try it: two commands, nothing to install

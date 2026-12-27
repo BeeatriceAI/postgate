@@ -20,7 +20,7 @@ class Defects(unittest.TestCase):
         rows = rc.load()
         self.assertEqual(len(lines), len(rows))
         for line, row in zip(lines, rows):
-            for key in ("id", "commit", "test"):
+            for key in ("id", "fixed", "commit", "test"):
                 self.assertIn(row[key], line)
 
     def test_a_harmless_undo_a_wrong_reason_or_a_missing_test_is_not_proof(self):

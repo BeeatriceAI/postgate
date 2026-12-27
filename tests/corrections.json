@@ -1,0 +1,111 @@
+[
+ {
+  "id": "later-reject-cancels",
+  "said": "The last matching row wins, so a later `REJECT` cancels an `APPROVE`.",
+  "file": "README.md",
+  "first": "2d89622",
+  "from": "2026-12-22",
+  "end": "12d16a9",
+  "until": "2026-12-27",
+  "how": "code fixed",
+  "defects": [
+   "reject-with-other-keys",
+   "reject-for-unknown-platform"
+  ],
+  "true": "A `REJECT` was skipped without a word unless its platform and both hashes were written exactly as in the `APPROVE`. With a key left out, a hash in capitals or a platform that is not in the rules, the gate passed. Release 0.2.0 still does this."
+ },
+ {
+  "id": "receipt-or-no-pass",
+  "said": "If the receipt cannot be written, the gate does not pass.",
+  "file": "README.md",
+  "first": "2d89622",
+  "from": "2026-12-22",
+  "end": "8927dd0",
+  "until": "2026-12-27",
+  "how": "code fixed",
+  "defects": [
+   "receipts-overwritten"
+  ],
+  "true": "On Windows, gates that ran at the same time with one receipts file printed `GATE PASS`, and some of their receipts were gone. Nothing showed the loss. Release 0.2.0 still does this."
+ },
+ {
+  "id": "receipt-guarantee",
+  "said": "A receipt that was asked for and cannot be written is not a pass.",
+  "file": "GUARANTEES.md",
+  "first": "65d2e9d",
+  "from": "2026-12-23",
+  "end": "8927dd0",
+  "until": "2026-12-27",
+  "how": "code fixed",
+  "defects": [
+   "receipts-overwritten"
+  ],
+  "true": "As in the row above."
+ },
+ {
+  "id": "misspelt-rule-not-skipped",
+  "said": "so a misspelt rule cannot be skipped without notice",
+  "file": "README.md",
+  "first": "2d89622",
+  "from": "2026-12-22",
+  "end": "7040fc1",
+  "until": "2026-12-27",
+  "how": "code fixed",
+  "defects": [
+   "repeated-key"
+  ],
+  "true": "A key that was there twice in the rules file replaced the first one without notice, so a rule could still be lost. Release 0.2.0 still does this."
+ },
+ {
+  "id": "every-reason-printed",
+  "said": "at least one rule failed; every reason is printed",
+  "file": "README.md",
+  "first": "2d89622",
+  "from": "2026-12-22",
+  "end": "f03a5ee",
+  "until": "2026-12-27",
+  "how": "code fixed",
+  "defects": [
+   "reason-not-shown"
+  ],
+  "true": "On Windows, a reason with letters that the output could not show ended with exit 2, and the reason was not printed. The caption was refused either way. Release 0.2.0 still does this."
+ },
+ {
+  "id": "over-the-limit-refused",
+  "said": "A caption over the platform limit is refused.",
+  "file": "GUARANTEES.md",
+  "first": "65d2e9d",
+  "from": "2026-12-23",
+  "end": "c825251",
+  "until": "2026-12-27",
+  "how": "code fixed",
+  "defects": [
+   "text-behind-a-link"
+  ],
+  "true": "With `url_weight` set, text written directly behind a link was not counted, so a caption far over the limit passed. Release 0.2.0 still does this. The guarantee now names the limit in the rules file: how a platform counts is not tested."
+ },
+ {
+  "id": "found-in-under-a-minute",
+  "said": "were found in under a minute",
+  "file": "CHANGELOG.md",
+  "first": "6295528",
+  "from": "2026-12-22",
+  "end": "db76c15",
+  "until": "2026-12-27",
+  "how": "words removed",
+  "defects": [],
+  "true": "The two captions exist and are in the test suite. The time was not written down, and no script repeats the search."
+ },
+ {
+  "id": "coverage-typed-by-hand",
+  "said": "measured 99% on 2026-12-26, Windows, Python 3.14",
+  "file": "README.md",
+  "first": "b5b3454",
+  "from": "2026-12-26",
+  "end": "296736b",
+  "until": "2026-12-27",
+  "how": "words removed",
+  "defects": [],
+  "true": "True on that day. After the fixes that were merged on 2026-12-27, CI measured 98% on Linux (run 52098038016), and the page still said 99%. The number was typed by hand. `tools/facts.py` now writes it, and CI fails if it is not the measured one."
+ }
+]
