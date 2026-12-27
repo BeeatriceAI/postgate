@@ -74,6 +74,18 @@ class Docs(unittest.TestCase):
                     with open(target, encoding="utf-8") as f:
                         self.assertIn(anchor, anchors(f.read()), "%s -> %s#%s" % (os.path.basename(page), link, anchor))
 
+    def test_a_place_that_a_page_names_in_words_exists(self):
+        """CONTRIBUTING.md sent the reader to "Corrections" in DEFECTS.md, and there was no such heading."""
+        named = [(page, place, name) for page in PAGES for place, name in re.findall(r'under "([^"]+)" in \[?([\w-]+\.md)', text(page))]
+        for page, place, name in named:
+            self.assertIn(place, re.findall(r"(?m)^#+ (.+)$", text(name)), "%s -> %s" % (os.path.basename(page), name))
+
+    def test_the_way_to_report_a_wrong_sentence_names_the_list(self):
+        rule = [x for x in text("CONTRIBUTING.md").splitlines() if "turns out to be wrong" in x]
+        self.assertEqual(len(rule), 1)
+        self.assertIn("CORRECTIONS.md", rule[0])
+        self.assertIn("tests/corrections.json", rule[0])
+
 
 if __name__ == "__main__":
     unittest.main()
