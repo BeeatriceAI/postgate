@@ -99,7 +99,7 @@
   "undo": [
    {
     "fixed": [
-     "            if _cancels(a, platform, want, want_fc):"
+     "            if _cancels(a, platform, want, want_fc, known):"
     ],
     "before": [
      "            if False:"
@@ -133,10 +133,10 @@
   "undo": [
    {
     "fixed": [
-     "        _need(key not in seen or key.startswith(\"_\"),"
+     "        if isinstance(v, _Twice):"
     ],
     "before": [
-     "        _need(True,"
+     "        if False:"
     ]
    }
   ]

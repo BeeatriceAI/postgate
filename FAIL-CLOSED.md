@@ -28,6 +28,7 @@ python -m unittest discover -s tests -p test_failclosed.py
 | approval without a caption hash | 1 |
 | the same key twice in an approval row | 2 |
 | REJECT after the APPROVE, with other keys | 1 |
+| REJECT for a platform that is not in the rules | 2 |
 | REJECT that names no text | 2 |
 | empty --approvals value | 2 |
 | empty --first-comment value | 2 |

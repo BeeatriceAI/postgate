@@ -40,6 +40,8 @@ CASES = [
     ("the same key twice in an approval row", {"approvals": '{"verdict": "REJECT", ' + APPROVED[1:]}, ["--approvals", "{approvals}"], "x", 2),
     ("REJECT after the APPROVE, with other keys", {"approvals": APPROVED + '{"caption_sha": "%s", "verdict": "REJECT"}' % SHA.upper()},
      ["--approvals", "{approvals}"], "x", 1),
+    ("REJECT for a platform that is not in the rules", {"approvals": APPROVED + '{"platform": "all", "caption_sha": "%s", "verdict": "REJECT"}' % SHA},
+     ["--approvals", "{approvals}"], "x", 2),
     ("REJECT that names no text", {"approvals": APPROVED + '{"platform": "x", "verdict": "REJECT"}'}, ["--approvals", "{approvals}"], "x", 2),
     ("empty --approvals value", {}, ["--approvals", ""], "x", 2),
     ("empty --first-comment value", {}, ["--first-comment", ""], "x", 2),

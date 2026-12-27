@@ -329,6 +329,21 @@ class ARejectCounts(unittest.TestCase):
         self.assertEqual(self.gate(note, yes, note), [])
         self.assertEqual(self.gate(yes, {"platform": "threads", "verdict": "REJECT"}), [])
 
+    def test_a_reject_for_a_platform_that_is_not_in_the_rules_is_an_error(self):
+        """2026-12-27 review: such a row was taken for one about another platform, and the gate passed."""
+        yes, other = dict(self.ROW, verdict="APPROVE"), pg.caption_sha("another text")
+        for change in ({"caption_sha": other}, {"platform": "all", "verdict": None}, {"platform": "x, linkedin"}, {"platform": "*"},
+                       {"platform": "xx"}, {"platform": "twitter"}, {"platform": "all"}):       # the history check reads the last
+            with self.subTest(change):
+                try:
+                    got = self.gate(yes, self.reject(**{"platform": "all", **change}))
+                except pg.ConfigError as e:
+                    got = str(e)
+                self.assertIn("is not in the rules file", got, "the REJECT was skipped")
+        self.assertEqual(self.gate(yes, self.reject(platform="Threads")), [])                   # in the rules: another platform
+        self.assertEqual(self.gate(yes, self.reject(platform="all", caption_sha=other, verdict=None)), [])      # only a note
+        self.assertEqual(self.gate(yes, dict(yes, platform="all")), [])                         # an APPROVE approves nothing
+
     def test_only_an_exact_approve_approves(self):
         for change in ({"platform": None}, {"caption_sha": self.ROW["caption_sha"].upper()}, {"first_comment_sha": None}):
             with self.subTest(change):
@@ -360,6 +375,25 @@ class RepeatedKeys(unittest.TestCase):
         rc, out = self.run_cli("--approvals", self.put("a.jsonl", row))
         self.assertNotIn("GATE PASS", out)
         self.assertEqual(rc, 2, out)
+
+    def test_the_message_says_where_the_repeated_key_is(self):
+        rules = self.put("my-rules.json", '{"platforms": {\n "threads": {"max_chars": 5},\n "x": {"max_chars": 5,\n  "max_chars": 9}}}')
+        rc, out = self.run_cli(rules=rules)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("my-rules.json: 'max_chars' is there more than once in platforms.x", out)
+        self.assertIn("on lines 2, 3, 4", out)
+        row = json.dumps(approve(GOOD))
+        rc, out = self.run_cli("--approvals", self.put("my-rows.jsonl", row + "\n\n" + row[:-1] + ', "verdict": "REJECT"}\n'))
+        self.assertEqual(rc, 2, out)
+        self.assertIn("my-rows.jsonl line 3: 'verdict' is there more than once", out)
+        rc, out = self.run_cli("--approvals", self.put("meta.jsonl", row[:-1] + ', "by": [{"n": 1, "n": 2}]}\n'))
+        self.assertEqual(rc, 2, out)
+
+    def test_keys_inside_a_note_may_repeat(self):
+        rules = self.put("r.json", '{"_notes": {"why": "a", "why": "b", "more": [{"n": 1, "n": 2}]}, "platforms": {"x": {}}}')
+        self.assertEqual(self.run_cli(rules=rules)[0], 0)
+        row = json.dumps(approve(GOOD))[:-1] + ', "_meta": {"tag": "a", "tag": "b"}}\n'
+        self.assertEqual(self.run_cli("--approvals", self.put("a.jsonl", row), rules=rules)[0], 0)
 
     def test_notes_may_repeat(self):
         rules = self.put("r.json", '{"_note": "one", "_note": "two", "platforms": {"x": {"_note": "a", "_note": "b"}}}')

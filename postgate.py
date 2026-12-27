@@ -63,13 +63,37 @@ def _strings(v) -> bool:
     return isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)
 
 
-def _no_repeats(pairs):
-    """json.loads keeps the last of two equal keys, so a rule or a REJECT could vanish. Notes may repeat."""
-    seen = set()
-    for key, _ in pairs:
-        _need(key not in seen or key.startswith("_"), "%r is there more than once in one JSON object" % key)
-        seen.add(key)
-    return dict(pairs)
+class _Twice(dict):
+    """A JSON object that has a key more than once."""
+    key = ""
+
+
+def _object(pairs):
+    names = [k for k, _ in pairs if not k.startswith("_")]
+    twice = [k for k in names if names.count(k) > 1] if len(set(names)) < len(names) else []
+    if not twice:
+        return dict(pairs)
+    out = _Twice(pairs)
+    out.key = twice[0]
+    return out
+
+
+def _load(text: str, name: str):
+    """json.loads keeps the last of two equal keys, so a rule or a REJECT could vanish: that is an error here,
+    except for notes (keys that start with "_") and inside them."""
+    out = json.loads(text, object_pairs_hook=_object)
+    todo = [(out, "")]
+    while todo:
+        v, where = todo.pop()
+        if isinstance(v, _Twice):
+            lines = [str(n) for n, x in enumerate(text.split("\n"), 1) if re.search(re.escape(json.dumps(v.key)) + r"\s*:", x)]
+            raise ConfigError("%s: %r is there more than once%s%s" % (name, v.key, " in " + where[1:] if where else "",
+                              " (this key is on lines %s)" % ", ".join(lines) if len(lines) > 1 else ""))
+        if isinstance(v, dict):
+            todo += [(x, where + "." + k) for k, x in v.items() if not k.startswith("_")]
+        elif isinstance(v, list):
+            todo += [(x, where) for x in v]
+    return out
 
 
 def validate_rules(rules) -> None:
@@ -169,23 +193,29 @@ def _shortened(got, want) -> bool:
     return got == want or (isinstance(got, str) and isinstance(want, str) and len(got) >= 8 and want.startswith(got))
 
 
-def _cancels(row: dict, platform: str, want: str, want_fc: str | None) -> bool:
+def _cancels(row: dict, platform: str, want: str, want_fc: str | None, known=None) -> bool:
     """For a row that is not an APPROVE, such as REJECT: true if nothing in it points to another post.
     A key that is left out or empty fits any post, letter case does not count, and a shortened sha is
-    enough. A verdict that names no text it could be compared with is an error, never skipped."""
+    enough. A verdict that names no text it could be compared with is an error, never skipped, and so is
+    one for a platform that is not known (the platforms of the rules; None: the caller cannot tell)."""
     names = [row.get(k) for k in ("platform", "caption_sha", "first_comment_sha")]
     where, *shas = [("" if v is None else str(v)).strip().lower() for v in names]
-    if where not in ("", platform) and isinstance(names[0], str):
-        return False
+    ours = where in ("", platform)
+    if not ours and isinstance(names[0], str) and (known is None or where in known):
+        return False                                    # about another platform
     given = [(sha, own) for sha, own in zip(shas, (want, want_fc)) if sha]
-    if where not in ("", platform) or not given or not all(re.fullmatch("[0-9a-f]{8,64}", sha) for sha, _ in given):
-        _need(not row.get("verdict"), "an approvals row with the verdict %r does not say which text it is for: it needs the "
-              "platform as text and the sha256 of the caption or of the first comment" % row.get("verdict"))
-        return False
-    return all(own is not None and own.startswith(sha) for sha, own in given)
+    readable = bool(given) and all(re.fullmatch("[0-9a-f]{8,64}", sha) for sha, _ in given)
+    fits = readable and all(own is not None and own.startswith(sha) for sha, own in given)
+    # without a verdict it may be a note: only an error if it is about this very text
+    _need(ours or not (row.get("verdict") or fits), "an approvals row with the verdict %r is for the platform %r, which is not in "
+          "the rules file: name one that is, or leave the platform out if it is for all" % (row.get("verdict"), names[0]))
+    _need(readable or not row.get("verdict"), "an approvals row with the verdict %r does not say which text it is for: it needs "
+          "the sha256 of the caption or of the first comment" % row.get("verdict"))
+    return fits
 
 
-def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "") -> list[str]:
+def approval_problems(platform: str, caption: str, approvals: list[dict] | None, first_comment: str = "", known=None) -> list[str]:
+    """known: the platforms in the rules, in small letters. Without it, a REJECT for a misspelt platform is not noticed."""
     if approvals is None:
         return ["no reviewer approval supplied for this exact caption"]
     want = caption_sha(caption)
@@ -194,7 +224,7 @@ def approval_problems(platform: str, caption: str, approvals: list[dict] | None,
     for a in approvals:                 # in file order: a later verdict replaces an earlier one
         _need(isinstance(a, dict), "every approval row must be a JSON object")
         if str(a.get("verdict", "")).upper() != "APPROVE":     # only an APPROVE has to name everything exactly
-            if _cancels(a, platform, want, want_fc):
+            if _cancels(a, platform, want, want_fc, known):
                 verdict = str(a.get("verdict") or "").upper()
             continue
         if str(a.get("platform", "")).lower() != platform:
@@ -296,7 +326,7 @@ def check(platform: str, caption: str, rules: dict, first_comment: str = "",
         if len(used) < need_kw:
             problems.append("%s: uses %d keyword phrases, need %d" % (p, len(used), need_kw))
     if require_approval:
-        problems += approval_problems(p, caption, approvals, first_comment)
+        problems += approval_problems(p, caption, approvals, first_comment, {name.lower() for name in plat})
     return problems
 
 
@@ -374,12 +404,12 @@ def _run(argv) -> int:
     for flag, value in (("--first-comment", ns.first_comment), ("--approvals", ns.approvals), ("--receipts", ns.receipts)):
         _need(value is None or value.strip(), "%s was given an empty value" % flag)
     rules_bytes = pathlib.Path(ns.rules).read_bytes()     # read once: the hash is of what was applied
-    rules = json.loads(rules_bytes.decode("utf-8-sig"), object_pairs_hook=_no_repeats)
+    rules = _load(rules_bytes.decode("utf-8-sig"), ns.rules)
     cap = _text(ns.caption)
     fc = _text(ns.first_comment) if ns.first_comment else ""
     appr = None
     if ns.approvals and pathlib.Path(ns.approvals).exists():
-        appr = [json.loads(x, object_pairs_hook=_no_repeats) for x in _text(ns.approvals).split("\n") if x.strip()]
+        appr = [_load(x, "%s line %d" % (ns.approvals, n)) for n, x in enumerate(_text(ns.approvals).split("\n"), 1) if x.strip()]
     probs = check(ns.platform, cap, rules, fc, appr, require_approval=bool(ns.approvals))
     rid = hashlib.sha256((ns.platform + cap + fc).encode()).hexdigest()[:12]
     if ns.receipts:

@@ -593,18 +593,10 @@
   "undo": [
    {
     "fixed": [
-     "json.loads(rules_bytes.decode(\"utf-8-sig\"), object_pairs_hook=_no_repeats)"
+     "        if isinstance(v, _Twice):"
     ],
     "before": [
-     "json.loads(rules_bytes.decode(\"utf-8-sig\"))"
-    ]
-   },
-   {
-    "fixed": [
-     "json.loads(x, object_pairs_hook=_no_repeats)"
-    ],
-    "before": [
-     "json.loads(x)"
+     "        if False:"
     ]
    }
   ]
