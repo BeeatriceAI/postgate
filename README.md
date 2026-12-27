@@ -3,14 +3,19 @@
 [![tests](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml/badge.svg)](https://github.com/BeeatriceAI/postgate/actions/workflows/tests.yml)
 [![licence](https://img.shields.io/github/license/BeeatriceAI/postgate)](LICENSE)
 
-postgate is a command line program. It is one Python file and uses only the standard library. It reads the caption of a social media post from a file and checks it against rules that you wrote in a JSON file. It can check length per platform, the number of hashtags and repeated hashtags, plain words on line 1, banned phrases, required keyword phrases, and, if you ask for it, that a reviewer approved this exact text. Exit code 0 means every rule passed, and exit code 1 means the caption was refused and every reason is printed. Exit code 2 means the check could not run, and only 0 is a pass.
+**What it is:** a command line program in one Python file. It reads the caption of a social media post from a file and checks it against rules that you wrote in a JSON file. Only exit code 0 is a pass.
 
-It is for people whose posts are published by a script or by an AI agent, and who want that script to stop when a caption breaks a rule.
+**Who it is for:** people whose posts are published by a script or by an AI agent, and who want that script to stop when a caption breaks a rule.
 
-It never posts anything, and it makes no network request. It does not judge whether a caption is true, kind, or allowed by a platform, and it cannot tell who wrote an approval.
+**What it does not do:** it never posts anything, and it makes no network request. It does not judge whether a caption is true, kind, or allowed by a platform, and it cannot tell who wrote an approval.
 
 <!-- facts: written by tools/facts.py, do not edit by hand -->
-**Facts**, written by `python tools/facts.py` and checked by the tests: 129 tests; CI measures 98% line and branch coverage of `postgate.py` on Linux with Python 3.14 and fails under 97%; CI runs the tests on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12); last release 0.2.0 on 2026-12-22; `main` is 0.3.0.dev0, not released; 33 defects listed, 12 guarantees and 26 refused cases, each held by a test; no dependencies, Python 3.9 or newer
+**Facts**, counted by `python tools/facts.py`
+
+- Tests: 136. CI runs them on Linux (Python 3.9, 3.12, 3.14) and Windows (Python 3.12).
+- Coverage: 97.5% of the lines and branches of `postgate.py`, measured by CI on Linux with Python 3.14.
+- Last release: 0.2.0 on 2026-12-22. `main` is 0.3.0.dev0, not released.
+- Lists with a test for every row: 33 defects, 12 guarantees, 26 refused cases.
 <!-- /facts -->
 
 ## Try it: two commands, nothing to install
@@ -46,7 +51,7 @@ The first command ends with exit code 0, the second with 1. `tests/test_readme.p
 
 Never tested:
 
-- macOS. CI runs on Linux and Windows. The macOS job was removed on 2026-12-22 (commit `ceb665f`).
+- macOS, for anything newer than release 0.2.0. All tests of 0.2.0 passed there on 2026-12-22 (run 51097900982, second attempt). The job was then removed (commit `ceb665f`), because GitHub often gave it no machine.
 - The lock on the receipts file on a network drive.
 - Its length count against what a platform counts or accepts.
 - Japanese, Chinese, Thai, Lao, Khmer and Burmese text by somebody who reads the language. We tried a few made-up sentences in each.
@@ -57,7 +62,7 @@ Each check has more limits: see [Limits of each check](#limits-of-each-check).
 
 ## Why
 
-Captions get edited at the last minute. A link pushes the text over the limit, tags go missing on one platform, a banned phrase comes back, or the text that was approved is not the text that is posted. A written checklist does not stop a script, but a command with an exit code does, only if the script obeys the exit code.
+Captions get edited at the last minute. A link pushes the text over the limit, tags go missing on one platform, a banned phrase comes back, or the text that was approved is not the text that is posted. A written checklist does not stop a script, but a command with an exit code does, if the script obeys the exit code.
 
 ## What it checks
 
@@ -164,22 +169,23 @@ Each claim in the table below has a command that you can run in your clone. If a
 | Claim | Command | It shows |
 |---|---|---|
 | The commands and outputs on this page are real. | `python -m unittest discover -s tests -p test_readme.py` | `OK` |
-| The facts line above is current. | `python tools/facts.py --check` | the same line, exit code 0 |
+| The facts at the top are current, except the coverage. | `python tools/facts.py --check` | the same facts, exit code 0. It repeats the coverage number and does not judge it |
+| The coverage number. | `python -m pip install coverage==7.18.0`, then `python tools/facts.py --check --measure` | on Linux with the Python named above: a table that ends with the number, exit code 0. Windows runs other lines and gives another number. CI runs this command on every pull request |
 | Every defect in [DEFECTS.md](DEFECTS.md) is caught by its test. | `python tools/revert_check.py` | each fix undone in a temporary copy, `PROVEN` for each row |
 | The same, with the real file from before each fix. | `python tools/revert_check.py --history` | `PROVEN` for each row; needs the full git history |
 | Every promise in [GUARANTEES.md](GUARANTEES.md) is held by its test. | `python -m unittest discover -s tests -p test_guarantees.py` | `OK`: each promise is taken out of a copy of the code, and its test must then fail |
 | No row of [FAIL-CLOSED.md](FAIL-CLOSED.md) ends with a pass. | `python -m unittest discover -s tests -p test_failclosed.py` | `OK`: each case is run through the command line |
-| `postgate.py` imports no module that can reach a network or start a program. | `python -m unittest discover -s tests -p test_facts.py` | `OK`: a check of its imports, not of code you add |
+| `postgate.py` opens no network connection and starts no program. | `python -m unittest discover -s tests -p test_facts.py` | `OK`: its imports are on a short list, it uses only `name`, `linesep`, `lseek` and `fstat` of `os`, and three watched runs reach nothing. Not a check of code you add |
 | Every row of [CORRECTIONS.md](CORRECTIONS.md) fits the git history. | `python -m unittest discover -s tests -p test_docs.py` | `OK`; needs the full git history |
 | All of it. | `python -m unittest discover -s tests` | `OK`; allow two minutes |
 
-Coverage is measured in CI only. The number says which lines ran, not that each is checked.
+Coverage says which lines ran, not that each is checked.
 
 ## Mistakes and corrections
 
 - [DEFECTS.md](DEFECTS.md): every defect that we fixed, with the day of the fix, the fix commit and the test that fails without the fix.
 - [CORRECTIONS.md](CORRECTIONS.md): statements on these pages that were wrong, with what was said, from when to when, and what is true.
-- [FAIL-CLOSED.md](FAIL-CLOSED.md) also lists the test runs on pull requests that failed, and why.
+- [FAIL-CLOSED.md](FAIL-CLOSED.md) also lists the test runs that did not succeed, and why.
 - [CHANGELOG.md](CHANGELOG.md): what changes for you, release by release.
 - To report a problem: [SECURITY.md](SECURITY.md) for a caption that breaks a rule and still passes, an issue for anything else.
 

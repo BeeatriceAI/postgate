@@ -6,3 +6,5 @@ source = .
 [report]
 include = postgate.py
 show_missing = True
+precision = 1
+fail_under = 97
